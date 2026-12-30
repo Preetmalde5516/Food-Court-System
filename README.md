@@ -1,4 +1,4 @@
-﻿# Food court ordering
+# Food-Court-System
 
 Node.js guest cart and owner menu APIs and PostgreSQL database. No frontend, owner login, payment gateway or messaging provider is connected yet.
 
@@ -128,5 +128,3 @@ Use [grants.sql](database/grants.sql) with psql variables guest_api, owner_api a
 - Payment backend: after commit read ordering.payment_target and use the attempt UUID for gateway idempotency. Verify the provider signature and final result externally before calling record_result with the matching attempt, provider, merchant, amount, currency, reference and paid/failed result. A timeout is not a failure. Only a confirmed failure permits ordering.retry; never retry an ambiguous charge. No gateway credentials belong in these tables.
 - ticket_summary derives paid from a successful payment while the order is pending. The owner advances paid → preparing → ready → collected. The existing mark_ready function writes Ready and its job together. Legacy checkouts have a null request key and retain the original payment path; 002 does not reinterpret old payment outcomes.
 - A future worker must claim jobs, deduplicate by pickup reference, send via the selected channel and record attempts, sent_at and provider_message_ref. Decide login provider, payment gateway, messaging channel, contact retention and session lifetime before launch.
-
-
