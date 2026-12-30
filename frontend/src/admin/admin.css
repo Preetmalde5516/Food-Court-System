@@ -1,0 +1,89 @@
+.admin .workspace {
+  max-width: 980px;
+}
+.admin .court-title,
+.admin .edit-name,
+.admin .slot,
+.admin .slot-actions,
+.admin .add-slot {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+.admin .court-title h1 {
+  margin: 12px 0;
+}
+.admin .edit-name {
+  margin-block: 20px;
+}
+.admin .add-slot {
+  padding: 22px;
+  background: var(--highlight);
+  border-radius: 16px;
+  margin: 20px 0 32px;
+}
+.admin .add-slot label {
+  font-size: 18px;
+  margin: 0 16px 0 0;
+}
+.admin .add-slot input,
+.admin .edit-name input {
+  flex: 1 1 200px;
+}
+.admin .switcher {
+  border-bottom: 1px solid var(--line);
+  padding-bottom: 12px;
+}
+.admin .switcher [aria-pressed='true'] {
+  background: var(--ink);
+  color: white;
+}
+.admin .slot {
+  justify-content: space-between;
+}
+.admin .slot .row {
+  justify-content: flex-start;
+}
+.admin .slot .row svg {
+  width: 44px;
+  height: 44px;
+  background: var(--mint);
+  padding: 10px;
+  border-radius: 12px;
+}
+.admin .slot-actions {
+  gap: 4px;
+}
+.admin .remove {
+  color: var(--warning-text);
+}
+.admin .slot button {
+  font-size: 14px;
+  padding: 10px;
+}
+.secret {
+  background: var(--mint);
+  border: 1px solid var(--ready);
+  padding: 20px;
+  border-radius: 16px;
+  margin: 18px 0;
+}
+.secret input {
+  font-family: monospace;
+}
+.secret .row {
+  flex-wrap: wrap;
+  margin-top: 10px;
+}
+@media (max-width: 660px) {
+  .admin .add-slot > * {
+    width: 100%;
+  }
+  .admin .slot-actions {
+    margin-top: 5px;
+  }
+  .admin .bar .brand {
+    font-size: 21px;
+  }
+}

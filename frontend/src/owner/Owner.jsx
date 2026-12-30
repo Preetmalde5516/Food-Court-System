@@ -2,7 +2,8 @@ import React, { useState } from 'react'
 import Header from '../shared/Header'
 import { useAction } from '../shared/useAction'
 import { api } from '../shared/api'
-import { ChefHat, BookOpen, History, Store, ArrowRight } from 'lucide-react'
+import { ChefHat, BookOpen, History } from 'lucide-react'
+import Access from './Access'
 import Kitchen from './orders/Kitchen'
 import Editor from './menu/Editor'
 import './owner.css'
@@ -66,52 +67,7 @@ export default function Owner() {
         onExit={logout}
       />
       {!stall ? (
-        <main className="login">
-          <Store />
-          <div className="kicker">Stall workspace</div>
-          <h1>Owner access</h1>
-          {__DEMO_QR__ ? (
-            <>
-              <p>Choose a sample stall to manage its menu and orders.</p>
-              <button
-                disabled={busy}
-                className="primary full"
-                onClick={() => login(null, 'dosa')}
-              >
-                Chula Dosa <ArrowRight />
-              </button>
-              <button
-                disabled={busy}
-                className="outline full"
-                onClick={() => login(null, 'bar')}
-              >
-                Mocktail Bar <ArrowRight />
-              </button>
-            </>
-          ) : (
-            <form
-              onSubmit={(e) => {
-                e.preventDefault()
-                login(new FormData(e.currentTarget).get('token').trim())
-              }}
-            >
-              <p>Enter your signed access token for menu and kitchen access.</p>
-              <label>
-                Owner token
-                <input
-                  required
-                  type="password"
-                  autoComplete="off"
-                  name="token"
-                />
-              </label>
-              <button className="primary full" disabled={busy}>
-                Open workspace <ArrowRight />
-              </button>
-            </form>
-          )}
-          <a href="/">Customer ordering</a>
-        </main>
+        <Access {...{ run, login, busy }} />
       ) : (
         <main className="wrap workspace">
           <div className="row stall-head">
