@@ -1,4 +1,5 @@
 import React, { useState } from 'react'
+import LogoEditor from './LogoEditor'
 import { Plus, Pencil, Trash2, Check, X } from 'lucide-react'
 import { money, minorUnits } from '../../shared/money'
 function Category({ name, save, busy }) {
@@ -221,6 +222,7 @@ export default function Editor({ stall, save, busy }) {
             <Category key={name} {...{ name, save, busy }} />
           ))}
         </article>
+        <LogoEditor {...{ stall, save, busy }} />
       </section>
     </div>
   )

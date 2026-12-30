@@ -2,6 +2,7 @@ import React from 'react'
 import { Stage, ReceiptLines, PickupReference } from '../../shared/Receipt'
 import { money } from '../../shared/money'
 import { api } from '../../shared/api'
+import { ServiceLabel } from '../../shared/Service'
 export default function Orders({ orders, run, refresh, busy, open }) {
   return (
     <>
@@ -9,8 +10,8 @@ export default function Orders({ orders, run, refresh, busy, open }) {
       {!orders.length && (
         <>
           <p>No orders yet.</p>
-          <button className="outline" onClick={() => open('Menu')}>
-            Browse menu
+          <button className="outline" onClick={() => open('Stalls')}>
+            Browse stalls
           </button>
         </>
       )}
@@ -20,6 +21,7 @@ export default function Orders({ orders, run, refresh, busy, open }) {
             <h3>{o.stall_name}</h3>
             <Stage stage={o.stage} />
           </div>
+          <ServiceLabel service={o.service} />
           <ReceiptLines order={o} />
           <div className="row line">
             <strong>{money(o.total_minor, o.currency)}</strong>

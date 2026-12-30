@@ -2,9 +2,10 @@ import React, { useEffect, useState } from 'react'
 import Header from '../shared/Header'
 import { useAction } from '../shared/useAction'
 import { api } from '../shared/api'
-import { Bell, ReceiptText, ShoppingBag, Utensils } from 'lucide-react'
+import { Bell, ReceiptText, ShoppingBag, Store } from 'lucide-react'
 import { money } from '../shared/money'
 import Entry from './Entry'
+import Stalls from './Stalls'
 import Menu from './ordering/Menu'
 import Cart from './ordering/Cart'
 import Orders from './ordering/Orders'
@@ -12,9 +13,10 @@ import Orders from './ordering/Orders'
 const qr = new URLSearchParams(location.search).get('qr') || __DEMO_QR__
 const current = 'visits/current'
 export default function Customer() {
+  const [stalls, setStalls] = useState([])
+  const [selected, setSelected] = useState('')
   const [visit, setVisit] = useState(),
-    [context, setContext] = useState(),
-    [page, setPage] = useState('Menu')
+    [page, setPage] = useState('Stalls')
   const [menu, setMenu] = useState([]),
     [cart, setCart] = useState({ stalls: [] }),
     [orders, setOrders] = useState([]),
@@ -22,40 +24,51 @@ export default function Customer() {
   const [loading, setLoading] = useState(true)
   const { busy, error, setError, run } = useAction(
     async (e) => {
-      if (e.status === 401) {
-        reset()
-        if (qr)
-          setContext(
-            await api('visits/qr/' + encodeURIComponent(qr)).catch(() => null),
-          )
-      }
-      if (e.status === 409) await refreshMenu().catch(() => {})
+      if (e.status === 401) reset()
+      if (e.status === 409) await refreshMenu(true).catch(() => {})
     },
     () => setLoading(false),
   )
-  function reset() {
+  function reset(stall = '') {
+    setSelected(stall)
+    setStalls([])
     setVisit(null)
     setMenu([])
     setCart({ stalls: [] })
     setOrders([])
     setFeed({ notifications: [] })
-    setPage('Menu')
+    setPage('Stalls')
     sessionStorage.removeItem('checkoutKey')
   }
 
-  async function refreshMenu() {
-    const [items, basket] = await Promise.all([api('menu'), api('cart')])
-    setMenu(items)
+  async function refreshMenu(refreshSelected = false) {
+    const [directory, basket] = await Promise.all([api('stalls'), api('cart')])
+    setStalls(directory)
+    if (
+      refreshSelected &&
+      selected &&
+      directory.some((s) => s.stall_id === selected)
+    ) {
+      setMenu(await api('menu?stall_id=' + selected))
+    }
+    if (selected && !directory.some((s) => s.stall_id === selected))
+      setSelected('')
     setCart(basket)
   }
   async function load() {
-    const existing = await api(current).catch((e) => {
+    let existing = await api(current).catch((e) => {
       if (e.status !== 401) throw e
     })
-    if (existing && (!qr || localStorage.getItem('courtQR') === qr)) {
+    if (qr && (!existing || localStorage.getItem('courtQR') !== qr)) {
+      await api('visits', 'POST', { qr_id: qr })
+      localStorage.setItem('courtQR', qr)
+      sessionStorage.removeItem('checkoutKey')
+      existing = await api(current)
+    }
+    if (existing) {
       setVisit(existing)
       await refreshMenu()
-    } else if (qr) setContext(await api('visits/qr/' + encodeURIComponent(qr)))
+    }
   }
   useEffect(() => {
     run(load)
@@ -109,32 +122,56 @@ export default function Customer() {
       )
       sessionStorage.removeItem('checkoutKey')
     })
-  const checkout = () =>
+  const choose = (stall, choice, showMenu = true) =>
+    run(async () => {
+      await api('stalls/' + stall.stall_id + '/service', 'PUT', { choice })
+      setStalls((list) =>
+        list.map((s) =>
+          s.stall_id === stall.stall_id ? { ...s, service: choice } : s,
+        ),
+      )
+      if (showMenu) {
+        const items = await api('menu?stall_id=' + stall.stall_id)
+        if (!items.length) {
+          await refreshMenu()
+          throw new Error('This stall is no longer serving.')
+        }
+        setMenu(items)
+        setSelected(stall.stall_id)
+        window.scrollTo(0, 0)
+      }
+    })
+  const checkout = (contact) =>
     run(async () => {
       const key = sessionStorage.getItem('checkoutKey') || crypto.randomUUID()
       sessionStorage.setItem('checkoutKey', key)
-      const receipt = await api('cart/checkout', 'POST', null, {
+      const receipt = await api('cart/checkout', 'POST', contact, {
         'Idempotency-Key': key,
       })
       sessionStorage.removeItem('checkoutKey')
       setCart({ stalls: [] })
+      setVisit((v) => ({ ...v, customer_name: contact.name.trim() }))
       setOrders(receipt.orders)
       setPage('Orders')
     })
   const open = (p) => {
+    setSelected('')
     setPage(p)
+    window.scrollTo(0, 0)
     setError('')
-    if (['Cart', 'Menu'].includes(p)) run(refreshMenu)
+    if (['Cart', 'Stalls'].includes(p)) run(refreshMenu)
   }
   const links = [
-    ['Menu', Utensils],
+    ['Stalls', Store],
     ['Orders', ReceiptText],
     ['Alerts', Bell, feed.unread],
     ['Cart', ShoppingBag, count],
   ]
+  const activeStall = stalls.find((s) => s.stall_id === selected)
   return (
     <>
       <Header
+        title={visit?.court_name}
         links={visit && links}
         active={page}
         onSelect={open}
@@ -151,36 +188,38 @@ export default function Customer() {
             run(async () => {
               await api(current, 'DELETE')
               reset()
-              if (qr)
-                setContext(await api('visits/qr/' + encodeURIComponent(qr)))
+              localStorage.removeItem('courtQR')
             })
         }}
       />
       {loading ? (
         <p className="wrap">Opening food court…</p>
       ) : !visit ? (
-        <Entry
-          context={context}
-          qr={qr}
-          busy={busy}
-          start={(body) =>
-            run(async () => {
-              await api('visits', 'POST', body)
-              localStorage.setItem('courtQR', qr)
-              reset()
-              await load()
-            })
-          }
-        />
+        <Entry restart={qr ? () => run(load) : null} busy={busy} />
       ) : (
         <main className="wrap content">
-          <div className="kicker">
-            {visit.court_name} · {visit.customer_name}
-          </div>
-          {page === 'Menu' && <Menu {...{ menu, change, cart, busy }} />}
+          {page !== 'Stalls' && visit.customer_name && (
+            <div className="kicker">{visit.customer_name}</div>
+          )}
+          {page === 'Stalls' && !activeStall && (
+            <Stalls
+              stalls={stalls}
+              location={visit.location_label}
+              choose={choose}
+              busy={busy}
+            />
+          )}
+          {page === 'Stalls' && activeStall && (
+            <Menu
+              key={activeStall.stall_id}
+              back={() => open('Stalls')}
+              stall={activeStall}
+              {...{ menu, change, cart, busy }}
+            />
+          )}
           {page === 'Cart' && (
             <Cart
-              {...{ cart, change, checkout, busy, open }}
+              {...{ cart, change, checkout, busy, open, stalls, choose }}
               clear={() =>
                 run(async () => {
                   setCart(await api('cart', 'DELETE'))
@@ -226,7 +265,7 @@ export default function Customer() {
               ))}
             </>
           )}
-          {page === 'Menu' && count > 0 && (
+          {page === 'Stalls' && count > 0 && (
             <button
               className="primary floating"
               disabled={busy}

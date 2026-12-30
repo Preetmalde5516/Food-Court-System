@@ -1,0 +1,8 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 160 160">
+<circle cx="80" cy="80" r="79" fill="#104c50"/><circle cx="80" cy="80" r="71" fill="none" stroke="#94e4c9" stroke-width="2"/>
+<g fill="#fff5ce" text-anchor="middle" font-family="Arial,sans-serif" font-weight="900"><text x="80" y="44" font-size="16" letter-spacing="1">MOCKTAIL</text><text x="82" y="133" font-size="17" letter-spacing="5">BAR</text></g>
+<circle cx="103" cy="69" r="18" fill="#ffd265" stroke="#fff5ce" stroke-width="3"/><path d="M103 52v34m-17-17h34M91 57l24 24m-24 0 24-24" stroke="#fff5ce" stroke-width="2"/>
+<path d="M79 85 63 51H48" stroke="#f99583" stroke-width="5" fill="none" stroke-linecap="round"/>
+<path d="M45 69h70L80 102z" fill="#64dfcb"/><path d="M45 69h70L80 102zM80 102v13m-13 0h26" fill="none" stroke="#fffae2" stroke-width="4" stroke-linejoin="round" stroke-linecap="round"/>
+<path d="M38 86v16m-8-8h16m71-3v13m-7-7h14" stroke="#ffd265" stroke-width="3" stroke-linecap="round"/>
+<circle cx="78" cy="82" r="4" fill="#fff5ce"/><circle cx="88" cy="77" r="2" fill="#fff5ce"/></svg>

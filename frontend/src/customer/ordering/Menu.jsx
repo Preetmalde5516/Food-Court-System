@@ -1,5 +1,6 @@
 import React, { useState } from 'react'
-import { Plus, Minus, Search, Store } from 'lucide-react'
+import { Plus, Minus, Search, ArrowLeft } from 'lucide-react'
+import { ServiceLabel } from '../../shared/Service'
 import { money } from '../../shared/money'
 export function Quantity({ quantity, change, item, busy }) {
   return (
@@ -27,22 +28,12 @@ export function Quantity({ quantity, change, item, busy }) {
     </div>
   )
 }
-export default function Menu({ menu, cart, change, busy }) {
+export default function Menu({ menu, stall, cart, change, busy, back }) {
   const [query, setQuery] = useState(''),
-    [stall, setStall] = useState(''),
     [category, setCategory] = useState('')
-  const stalls = new Map(menu.map((i) => [i.stall_id, i.stall_name]))
-  const categories = [
-    ...new Set(
-      menu
-        .filter((i) => !stall || i.stall_id === stall)
-        .map((i) => i.category)
-        .filter(Boolean),
-    ),
-  ]
+  const categories = [...new Set(menu.map((i) => i.category).filter(Boolean))]
   const visible = menu.filter(
     (i) =>
-      (!stall || i.stall_id === stall) &&
       (!category || i.category === category) &&
       [i.item_name, i.stall_name, i.description]
         .join(' ')
@@ -54,33 +45,25 @@ export default function Menu({ menu, cart, change, busy }) {
   )
   return (
     <>
-      <h1>What’s cooking?</h1>
+      <div className="row">
+        <button onClick={back} disabled={busy}>
+          <ArrowLeft />
+          All stalls
+        </button>
+        <ServiceLabel service={stall.service} />
+      </div>
+      <h1>{stall.stall_name}</h1>
       <div className="filters">
         <div className="input">
           <Search />
           <input
             type="search"
             aria-label="Search menu"
-            placeholder="Search dishes or stalls"
+            placeholder="Search this menu"
             value={query}
             onChange={(e) => setQuery(e.target.value)}
           />
         </div>
-        <select
-          aria-label="Stall"
-          value={stall}
-          onChange={(e) => {
-            setStall(e.target.value)
-            setCategory('')
-          }}
-        >
-          <option value="">All stalls</option>
-          {[...stalls].map(([id, name]) => (
-            <option value={id} key={id}>
-              {name}
-            </option>
-          ))}
-        </select>
         {!!categories.length && (
           <select
             aria-label="Category"
@@ -94,50 +77,33 @@ export default function Menu({ menu, cart, change, busy }) {
           </select>
         )}
       </div>
-      {!visible.length && (
-        <p>
-          {menu.length
-            ? 'No matches. Try a different search or filter.'
-            : 'No stalls are serving right now.'}
-        </p>
+      {!!menu.length && !visible.length && (
+        <p>No matches. Try a different search or filter.</p>
       )}
-      {[...stalls].map(([id, name]) => {
-        const dishes = visible.filter((i) => i.stall_id === id)
-        return (
-          !!dishes.length && (
-            <section key={id}>
-              <h2>
-                <Store />
-                {name}
-              </h2>
-              <div className="grid">
-                {dishes.map((i) => {
-                  const line = lines.get(i.item_id)
-                  return (
-                    <article className="row" key={i.item_id}>
-                      <div>
-                        <small>{i.category}</small>
-                        <h3>{i.item_name}</h3>
-                        {i.description && <p>{i.description}</p>}
-                        <strong>{money(i.price_minor, i.currency)}</strong>
-                      </div>
-                      {line?.needs_review ? (
-                        <small>Review in cart</small>
-                      ) : (
-                        <Quantity
-                          item={i}
-                          quantity={line?.quantity || 0}
-                          {...{ change, busy }}
-                        />
-                      )}
-                    </article>
-                  )
-                })}
+      <div className="grid">
+        {visible.map((i) => {
+          const line = lines.get(i.item_id)
+          return (
+            <article className="row" key={i.item_id}>
+              <div>
+                <small>{i.category}</small>
+                <h3>{i.item_name}</h3>
+                {i.description && <p>{i.description}</p>}
+                <strong>{money(i.price_minor, i.currency)}</strong>
               </div>
-            </section>
+              {line?.needs_review ? (
+                <small>Review in cart</small>
+              ) : (
+                <Quantity
+                  item={i}
+                  quantity={line?.quantity || 0}
+                  {...{ change, busy }}
+                />
+              )}
+            </article>
           )
-        )
-      })}
+        })}
+      </div>
     </>
   )
 }

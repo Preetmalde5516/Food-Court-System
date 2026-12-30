@@ -1,0 +1,142 @@
+.directory-title {
+  margin-bottom: 26px;
+  flex-wrap: wrap;
+}
+.directory-title h1 {
+  margin: 0;
+  font-size: clamp(32px, 4vw, 46px);
+}
+.directory-title .location {
+  max-width: 100%;
+  overflow-wrap: anywhere;
+}
+.storefronts {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 360px), 1fr));
+  gap: 24px;
+}
+.storefront {
+  --awning: var(--accent);
+  border: 1px solid var(--ink);
+  border-radius: 22px;
+  overflow: hidden;
+  position: relative;
+  padding: 46px 24px 24px;
+  margin: 0;
+  box-shadow: 0 4px 0 var(--ink);
+}
+.storefront:nth-child(3n + 2) {
+  --awning: #8cd9c3;
+}
+.storefront:nth-child(3n) {
+  --awning: #ffad96;
+}
+.storefront:before {
+  content: '';
+  position: absolute;
+  inset: 0 0 auto;
+  height: 18px;
+  background: repeating-linear-gradient(
+    90deg,
+    var(--awning) 0 26px,
+    var(--paper) 26px 52px
+  );
+  border-bottom: 1px solid var(--ink);
+}
+.store-summary {
+  display: flex;
+  align-items: center;
+  gap: 20px;
+  margin-bottom: 23px;
+}
+.stall-logo {
+  width: 94px;
+  height: 94px;
+  object-fit: contain;
+  flex: none;
+  display: block;
+}
+.monogram {
+  display: grid;
+  place-items: center;
+  background: var(--awning, var(--accent));
+  border-radius: 50%;
+  font: 800 34px var(--heading);
+  border: 2px solid var(--ink);
+}
+.store-summary h2 {
+  display: block;
+  margin: 0;
+  font-size: clamp(25px, 3vw, 32px);
+  letter-spacing: -0.04em;
+}
+.store-summary p {
+  font-size: 16px;
+  margin: 8px 0 0;
+}
+.store-summary p strong {
+  color: var(--ink);
+  font-size: 20px;
+  margin-left: 3px;
+}
+.service-options {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 10px;
+}
+.service-options button {
+  padding: 13px 6px;
+  min-width: 0;
+}
+.service-label {
+  margin-block: 8px;
+}
+.logo-editor .stall-logo {
+  margin: auto;
+}
+.logo-editor input {
+  padding: 10px;
+}
+.cart-service {
+  max-width: 190px;
+  margin: 10px 0;
+  padding: 8px 12px;
+  font-size: 15px;
+}
+@media (max-width: 740px) {
+  .bar:has(.brand) {
+    min-height: 66px;
+  }
+  .directory-title {
+    gap: 10px;
+    margin-bottom: 20px;
+  }
+  .directory-title h1 {
+    font-size: clamp(26px, 7vw, 34px);
+  }
+  .directory-title .location {
+    font-size: 13px;
+    padding: 7px 9px;
+  }
+  .storefront {
+    padding: 34px 16px 17px;
+  }
+  .store-summary {
+    gap: 15px;
+    margin-bottom: 18px;
+  }
+  .stall-logo {
+    width: 78px;
+    height: 78px;
+  }
+  .service-options button {
+    font-size: 15px;
+    gap: 6px;
+  }
+  .service-options svg {
+    width: 17px;
+  }
+  .storefronts {
+    gap: 20px;
+  }
+}

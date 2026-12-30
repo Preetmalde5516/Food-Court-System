@@ -2,6 +2,7 @@ import React from 'react'
 import { ConciergeBell, LogOut } from 'lucide-react'
 
 export default function Header({
+  title = 'Food Court',
   links,
   active,
   onSelect,
@@ -17,7 +18,7 @@ export default function Header({
         <div className="wrap bar">
           <div className="brand">
             <ConciergeBell aria-hidden="true" />
-            Food Court
+            {title}
           </div>
           {links && (
             <>

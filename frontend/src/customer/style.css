@@ -1,3 +1,15 @@
+.bar:has(.brand) {
+  min-height: 82px;
+  height: auto;
+  padding-block: 12px;
+}
+.brand {
+  overflow-wrap: anywhere;
+  min-width: 0;
+}
+.bar nav {
+  flex-shrink: 0;
+}
 .entry {
   width: min(1040px, 92%);
   margin: clamp(32px, 7vh, 84px) auto;
@@ -147,4 +159,19 @@
   .floating {
     bottom: calc(88px + env(safe-area-inset-bottom));
   }
+}
+.pickup-form {
+  max-width: 580px;
+  margin: 24px auto 0;
+  background: white;
+  border: 1px solid var(--line);
+  border-radius: 18px;
+  padding: clamp(18px, 4vw, 32px);
+}
+.pickup-form h2,
+.pickup-form button[type='button'] {
+  margin: 0;
+}
+.pickup-form input {
+  scroll-margin-block: 180px;
 }

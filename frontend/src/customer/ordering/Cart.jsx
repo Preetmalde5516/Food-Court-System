@@ -1,7 +1,21 @@
-import React from 'react'
+import React, { useState } from 'react'
+import { UserRound, Smartphone } from 'lucide-react'
 import { money } from '../../shared/money'
 import { Quantity } from './Menu'
-export default function Cart({ cart, change, busy, checkout, clear, open }) {
+import { choices } from '../../shared/Service'
+export default function Cart({
+  cart,
+  change,
+  busy,
+  checkout,
+  clear,
+  open,
+  stalls,
+  choose,
+}) {
+  const service = (s) => stalls.find((i) => i.stall_id === s.stall_id)?.service
+  const ready = cart.can_checkout && cart.stalls.every(service)
+  const [confirming, setConfirming] = useState(false)
   const price = (n) => money(n, cart.currency)
   return (
     <>
@@ -16,8 +30,8 @@ export default function Cart({ cart, change, busy, checkout, clear, open }) {
       {!cart.stalls.length ? (
         <>
           <p>Your cart is empty.</p>
-          <button className="primary" onClick={() => open('Menu')}>
-            Browse menu
+          <button className="primary" onClick={() => open('Stalls')}>
+            Browse stalls
           </button>
         </>
       ) : (
@@ -28,6 +42,22 @@ export default function Cart({ cart, change, busy, checkout, clear, open }) {
                 <h3>{s.stall_name}</h3>
                 <strong>{price(s.subtotal_minor)}</strong>
               </div>
+              <select
+                className="cart-service"
+                aria-label={'Service for ' + s.stall_name}
+                value={service(s) || ''}
+                disabled={busy}
+                onChange={(e) => choose(s, e.target.value, false)}
+              >
+                <option value="" disabled>
+                  Choose service
+                </option>
+                {Object.entries(choices).map(([value, label]) => (
+                  <option key={value} value={value}>
+                    {label}
+                  </option>
+                ))}
+              </select>
               {s.items.map((i) => (
                 <div key={i.item_id} className="row line">
                   <div>
@@ -72,13 +102,89 @@ export default function Cart({ cart, change, busy, checkout, clear, open }) {
               ? 'Review the changed items before checkout.'
               : 'Each stall is paid separately. Placing an order does not charge you.'}
           </p>
-          <button
-            className="primary full"
-            disabled={busy || !cart.can_checkout}
-            onClick={checkout}
-          >
-            Place order
-          </button>
+          {confirming && ready ? (
+            <form
+              className="pickup-form"
+              onSubmit={(e) => {
+                e.preventDefault()
+                const data = new FormData(e.currentTarget)
+                const name = data.get('name').trim()
+                let phone = data.get('phone').replace(/[ ()-]/g, '')
+                if (cart.currency === 'INR' && /^\d{10}$/.test(phone))
+                  phone = '+91' + phone
+                const fields = e.currentTarget.elements
+                fields
+                  .namedItem('name')
+                  .setCustomValidity(name ? '' : 'Enter your name.')
+                fields
+                  .namedItem('phone')
+                  .setCustomValidity(
+                    /^\+[1-9]\d{6,14}$/.test(phone)
+                      ? ''
+                      : 'Enter a mobile number with its country code.',
+                  )
+                if (e.currentTarget.reportValidity()) checkout({ name, phone })
+              }}
+              onInput={(e) => e.target.setCustomValidity('')}
+            >
+              <h2>Pickup details</h2>
+              <p>
+                We’ll use these details to let you know when each stall is
+                ready.
+              </p>
+              <label>
+                Your name
+                <div className="input">
+                  <UserRound />
+                  <input
+                    name="name"
+                    autoFocus
+                    required
+                    maxLength={120}
+                    autoComplete="name"
+                    placeholder="Enter your name"
+                  />
+                </div>
+              </label>
+              <label>
+                Mobile number
+                <div className="input">
+                  <Smartphone />
+                  <input
+                    name="phone"
+                    type="tel"
+                    required
+                    autoComplete="tel"
+                    maxLength={24}
+                    placeholder={
+                      cart.currency === 'INR'
+                        ? '+91 98765 43210'
+                        : 'Include country code'
+                    }
+                  />
+                </div>
+              </label>
+              <button className="primary full" disabled={busy}>
+                Confirm order · {price(cart.total_minor)}
+              </button>
+              <button
+                className="full"
+                type="button"
+                disabled={busy}
+                onClick={() => setConfirming(false)}
+              >
+                Back to cart
+              </button>
+            </form>
+          ) : (
+            <button
+              className="primary full"
+              disabled={busy || !ready}
+              onClick={() => setConfirming(true)}
+            >
+              Place order
+            </button>
+          )}
         </>
       )}
     </>

@@ -1,6 +1,7 @@
 import React, { useState, useEffect, useRef } from 'react'
 import { RefreshCw, Bell, ChefHat, Check } from 'lucide-react'
 import { Stage, ReceiptLines, PickupReference } from '../../shared/Receipt'
+import { ServiceLabel } from '../../shared/Service'
 import { money } from '../../shared/money'
 const steps = {
   paid: ['Start preparing', 'preparing', ChefHat],
@@ -62,6 +63,7 @@ export default function Kitchen({
             })}
           </small>
         </div>
+        <ServiceLabel service={o.service} />
         <ReceiptLines order={o} showPrices={history} />
         <div className="row line">
           <small>

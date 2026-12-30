@@ -1,0 +1,40 @@
+﻿import React from 'react'
+import { MapPin } from 'lucide-react'
+import StallLogo from '../shared/StallLogo'
+import { ServiceOptions } from '../shared/Service'
+import { money } from '../shared/money'
+import './directory.css'
+
+export default function Stalls({ stalls, location, choose, busy }) {
+  return (
+    <section className="directory" aria-label="Food stalls">
+      <div className="row directory-title">
+        <h1>Choose a stall</h1>
+        {location && (
+          <span className="location">
+            <MapPin />
+            {location}
+          </span>
+        )}
+      </div>
+      {!stalls.length && <p>No stalls are serving right now.</p>}
+      <div className="storefronts">
+        {stalls.map((stall) => (
+          <article className="storefront" key={stall.stall_id}>
+            <div className="store-summary">
+              <StallLogo stall={stall} />
+              <div>
+                <h2>{stall.stall_name}</h2>
+                <p>
+                  Starts at{' '}
+                  <strong>{money(stall.starting_minor, stall.currency)}</strong>
+                </p>
+              </div>
+            </div>
+            <ServiceOptions {...{ stall, choose, busy }} />
+          </article>
+        ))}
+      </div>
+    </section>
+  )
+}
