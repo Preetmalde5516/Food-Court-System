@@ -1,7 +1,8 @@
 import { RequestError } from '../http.js'
 
 export async function visitOrders(db, token, ticket = null, checkout = null) {
-  const { rows } = await db.query('SELECT *,ordering.guest_service($1,order_id) AS service FROM ordering.visit_orders($1,$2,$3)', [token,ticket,checkout])
+  const { rows } = await db.query(`SELECT *,ordering.guest_service($1,order_id) AS service,
+    ordering.order_method(order_id,$1) AS payment_method FROM ordering.visit_orders($1,$2,$3)`, [token,ticket,checkout])
   return rows
 }
 
@@ -24,7 +25,8 @@ export async function receipt(db, token, checkoutId) {
 }
 
 export async function stallOrders(db, { ticket = null, stall = null, stages = null, limit = null, offset = 0 }) {
-  const { rows } = await db.query('SELECT *,ordering.owner_service(order_id) AS service FROM ordering.stall_tickets($1,$2,$3,$4,$5)',
+  const { rows } = await db.query(`SELECT *,ordering.owner_service(order_id) AS service,
+    ordering.order_method(order_id,NULL) AS payment_method FROM ordering.stall_tickets($1,$2,$3,$4,$5)`,
     [ticket,stall,stages,limit,offset])
   return rows
 }

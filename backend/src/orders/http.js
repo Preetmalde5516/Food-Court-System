@@ -1,4 +1,4 @@
-import { RequestError, validId } from '../http.js'
+import { RequestError, validId, jsonBody } from '../http.js'
 import { ownerTransaction } from '../auth/owner.js'
 import { changeStage, receipt, stallOrders, visitOrders } from './service.js'
 
@@ -32,9 +32,31 @@ export async function guestOrders(db, token, method, path) {
 export async function ownerOrders(owner, req, path) {
   if (!owner) throw new RequestError(503, 'Owner API not configured')
   const subject = await owner.verify(req.headers.authorization, 'owner-orders')
+  const counter = path.match(/^\/api\/owner\/orders\/([^/]+)\/payment$/)
+  if (counter && req.method === 'POST') {
+    const ticket = requireId(counter[1])
+    const { method } = await jsonBody(req)
+    if (!['cash','upi'].includes(method)) throw new RequestError(400,'Choose cash or direct UPI')
+    return ownerTransaction(owner.pool,subject,async db=>{
+      const {rows:[row]}=await db.query('SELECT ordering.collect_counter($1,$2) AS paid',[ticket,method])
+      if (!row.paid) throw new RequestError(409,'This order cannot be confirmed with that payment method')
+      return (await stallOrders(db,{ticket}))[0]
+    })
+  }
   if (req.method === 'GET' && path === '/api/owner/orders') {
     const params = new URL(req.url, 'http://localhost').searchParams
     const stage = params.get('stage') ?? 'active'
+    if (stage === 'queue') {
+      const stall = requireId(params.get('stall_id'))
+      return ownerTransaction(owner.pool,subject,async db=>{
+        const {rows:orders}=await db.query(`
+          SELECT *,ordering.owner_service(order_id) AS service,
+            ordering.order_method(order_id,NULL) AS payment_method
+          FROM ordering.stall_tickets(NULL,$1,$2,NULL,0)
+          ORDER BY (stage='pending'),created_at,order_id`,[stall,[...active,'pending']])
+        return {orders}
+      })
+    }
     if (!['all','active',...stages].includes(stage)) throw new RequestError(400, 'Invalid order stage')
     const stall = params.has('stall_id') ? requireId(params.get('stall_id')) : null
     // Preserve the original unpaginated kitchen queue unless paging is requested.

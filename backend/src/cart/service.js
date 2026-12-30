@@ -29,8 +29,11 @@ export async function readCart(db, token, currency) {
   }
 }
 
-export async function checkout(db, token, key, contact) {
-  const { rows: [row] } = contact
+export async function checkout(db, token, key, contact, methods) {
+  const { rows: [row] } = methods
+    ? await db.query('SELECT ordering.checkout_methods($1,$2,$3,$4,$5) AS checkout_id',
+      [token, key, contact.name, contact.phone, methods])
+    : contact
     ? await db.query('SELECT ordering.checkout_contact($1,$2,$3,$4) AS checkout_id', [token, key, contact.name, contact.phone])
     : await db.query('SELECT ordering.submit($1,$2) AS checkout_id', [token, key])
   return receipt(db, token, row.checkout_id)

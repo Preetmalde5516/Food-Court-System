@@ -66,14 +66,20 @@ async function route(pool, req, res, secure, owner, adapter, admin) {
   if (submitting && !validId(key)) {
     throw new RequestError(400, 'Expected UUID Idempotency-Key')
   }
-  const contact = submitting && (Number(req.headers['content-length']) > 0 || req.headers['transfer-encoding'])
-    ? pickupContact(await jsonBody(req)) : null
+  const submission = submitting && (Number(req.headers['content-length']) > 0 || req.headers['transfer-encoding'])
+    ? await jsonBody(req) : null
+  const contact = submission ? pickupContact(submission) : null
+  const methods = submission?.payment_methods
+  if (methods !== undefined && (!methods || typeof methods !== 'object' || Array.isArray(methods) ||
+      Object.entries(methods).some(([id,method]) => !validId(id) || !['cash','online'].includes(method)))) {
+    throw new RequestError(400,'Choose cash or online payment for each stall')
+  }
 
   return withVisit(pool, token, async (db, currency) => {
     if (method === 'GET' && path === '/api/menu') {
       return guestMenu(db, token, req.url)
     }
-    if (submitting) return checkout(db, token, key, contact)
+    if (submitting) return checkout(db, token, key, contact, methods)
     if (item && (method === 'PUT' || method === 'DELETE')) {
       await db.query('SELECT ordering.set_line($1,$2,$3,$4,$5)',
         [token, item, body?.quantity ?? 0, body?.price_minor ?? null, body?.currency ?? null])
@@ -88,6 +94,8 @@ async function route(pool, req, res, secure, owner, adapter, admin) {
 
 function publicError(error, req) {
   if (error instanceof RequestError) return [error.status, error.message]
+  if (error.code === 'FC400') return [409,'Your cart changed. Review payment options for each stall.']
+  if (error.code === 'FC404') return [404,'Order not found']
   if (error.code === 'FC001') return [400, 'Enter your name and mobile number to confirm the order']
   if (error.code === '42501' && error.message === 'Invalid or expired visit') return [401, 'Visit expired']
   if (error.code === 'P0002') return req.url.startsWith('/api/visits')
