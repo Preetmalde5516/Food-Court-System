@@ -1,4 +1,6 @@
 GRANT USAGE ON SCHEMA ordering TO :"guest_api";
+GRANT EXECUTE ON FUNCTION ordering.checkout_methods(uuid,uuid,text,text,jsonb),
+    ordering.order_method(uuid,uuid) TO :"guest_api";
 GRANT EXECUTE ON FUNCTION ordering.begin_visit(uuid,text,text), ordering.menu(uuid),
     ordering.cart(uuid), ordering.set_line(uuid,uuid,integer,bigint,text),
     ordering.submit(uuid,uuid), ordering.history(uuid), ordering.retry(uuid,uuid),

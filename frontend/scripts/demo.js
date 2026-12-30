@@ -13,7 +13,7 @@ try {
       await db.query(`SELECT ordering.record_result(p.id,a.provider,a.merchant_ref,
         p.amount_minor,o.currency,'demo-'||p.id,'paid')
         FROM payments p JOIN payment_accounts a ON a.id=p.account_id
-        JOIN stall_orders o ON o.id=p.order_id WHERE p.status='pending' AND a.provider='test'`)
+        JOIN stall_orders o ON o.id=p.order_id WHERE p.status='pending' AND NOT o.pay_at_stall AND a.provider='test'`)
     } catch (error) {
       console.error('Demo payment error:', error.code)
     }
