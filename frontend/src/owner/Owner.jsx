@@ -2,7 +2,8 @@ import React, { useState } from 'react'
 import Header from '../shared/Header'
 import { useAction } from '../shared/useAction'
 import { api } from '../shared/api'
-import { ChefHat, BookOpen, History } from 'lucide-react'
+import { ChefHat, BookOpen, History, ChartColumn } from 'lucide-react'
+import Sales from './sales/Sales'
 import Access from './Access'
 import Kitchen from './orders/Kitchen'
 import Editor from './menu/Editor'
@@ -21,6 +22,10 @@ export default function Owner() {
     setActive('')
     setTab('Kitchen')
     setError('')
+  }
+  function onExpiry() {
+    logout()
+    setError('Session expired. Sign in again.')
   }
 
   const request = (path, method, body, token = session?.token) =>
@@ -53,6 +58,7 @@ export default function Owner() {
             ['Kitchen', ChefHat],
             ['Menu', BookOpen],
             ['History', History],
+            ['Sales', ChartColumn],
           ]
         }
         active={tab}
@@ -101,15 +107,14 @@ export default function Owner() {
           </div>
           {tab === 'Menu' ? (
             <Editor key={active} {...{ stall, save, busy }} />
+          ) : tab === 'Sales' ? (
+            <Sales key={active} {...{ stall, request, onExpiry }} />
           ) : (
             <Kitchen
               key={active + tab}
               {...{ request, run, busy, stall }}
               history={tab === 'History'}
-              onExpiry={() => {
-                logout()
-                setError('Session expired. Sign in again.')
-              }}
+              onExpiry={onExpiry}
             />
           )}
         </main>
