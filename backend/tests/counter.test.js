@@ -14,7 +14,7 @@ test('counter payments and FIFO kitchen queue',async t=>{
     const res=await fetch(base+path,{method:body?'POST':'GET',headers:{
       'content-type':'application/json','idempotency-key':key,
       ...(token?{authorization:'Bearer '+token}:{cookie})
-    },body:JSON.stringify(body)})
+    },body:body ? JSON.stringify(body) : undefined})
     assert.equal(res.status,status,path)
     return res.json()
   }
@@ -64,4 +64,21 @@ test('counter payments and FIFO kitchen queue',async t=>{
   assert.deepEqual((await queue()).orders.map(o=>o.order_id),[counter.order_id,later.order_id])
   await call('owner/orders/'+counter.order_id+'/preparing',chef,{})
   assert.deepEqual((await queue()).orders.map(o=>o.stage),['preparing','paid'])
+  await t.test('sales count confirmed receipts once, group by local day and exclude other stalls',async()=>{
+    const sales=(month,token=chef,status=200)=>call('owner/orders/sales?stall_id='+dosa.stall_id+'&month='+month,token,null,status)
+    const {rows:[{month}]}=await db.query("SELECT to_char(now() AT TIME ZONE 'Asia/Kolkata','YYYY-MM') AS month")
+    await sales(month,bar,404)
+    await sales(month,adminKey,401)
+    await sales('2026-13',chef,400)
+    await add(dosa)
+    const gateway=(await buy({[dosa.stall_id]:'online'})).orders[0]
+    const before=await sales(month)
+    assert.equal(before.totals[0].sales_count,2)
+    assert.equal(before.totals[0].total_minor,'50000')
+    await db.query("SELECT ordering.record_result($1,'test','Chula Dosa',25000,'INR','verified','paid')",[gateway.attempt_id])
+    const report=await sales(month)
+    assert.deepEqual(report.totals,[{currency:'INR',sales_count:3,cash_minor:'25000',upi_minor:'25000',gateway_minor:'25000',online_minor:'50000',total_minor:'75000'}])
+    assert.equal(report.days.reduce((sum,d)=>sum+d.sales_count,0),3)
+    assert.equal((await sales('2000-01')).totals[0].total_minor,'0')
+  })
 })

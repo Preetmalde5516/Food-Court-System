@@ -1,6 +1,7 @@
 import { RequestError, validId, jsonBody } from '../http.js'
 import { ownerTransaction } from '../auth/owner.js'
 import { changeStage, receipt, stallOrders, visitOrders } from './service.js'
+import { salesReport } from './sales.js'
 
 const active = ['paid','preparing','ready']
 const stages = ['pending',...active,'collected','cancelled']
@@ -32,6 +33,9 @@ export async function guestOrders(db, token, method, path) {
 export async function ownerOrders(owner, req, path) {
   if (!owner) throw new RequestError(503, 'Owner API not configured')
   const subject = await owner.verify(req.headers.authorization, 'owner-orders')
+  if (path === '/api/owner/orders/sales' && req.method === 'GET') {
+    return salesReport(owner,subject,new URL(req.url,'http://localhost').searchParams)
+  }
   const counter = path.match(/^\/api\/owner\/orders\/([^/]+)\/payment$/)
   if (counter && req.method === 'POST') {
     const ticket = requireId(counter[1])
