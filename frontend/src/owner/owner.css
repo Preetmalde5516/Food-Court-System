@@ -42,37 +42,17 @@
   color: var(--ink);
   margin-top: 18px;
 }
-.owner .board,
 .owner .editor {
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));
   gap: 20px;
 }
-.owner .board section {
-  border-top: 5px solid var(--paid);
-  background: var(--queue);
-  border-radius: 14px;
-  padding: 16px;
-}
-.owner .board section:nth-child(2) {
-  border-color: var(--preparing);
-}
-.owner .board section:nth-child(3) {
-  border-color: var(--ready);
-  background: var(--mint);
-}
-.owner .board section > p {
-  text-align: center;
-  margin: 32px auto;
-}
+
 .owner .gold {
   background: var(--accent);
 }
 .owner .gold:enabled:hover {
   background: var(--gold-hover);
-}
-.owner .board article {
-  padding: 16px;
 }
 
 .owner .editor {
@@ -104,7 +84,6 @@
   width: auto;
 }
 @media (max-width: 850px) {
-  .owner .board,
   .owner .editor {
     grid-template-columns: 1fr;
   }

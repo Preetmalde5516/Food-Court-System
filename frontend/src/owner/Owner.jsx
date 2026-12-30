@@ -69,7 +69,9 @@ export default function Owner() {
       {!stall ? (
         <Access {...{ run, login, busy }} />
       ) : (
-        <main className="wrap workspace">
+        <main
+          className={'wrap workspace' + (tab === 'Kitchen' ? ' kitchen' : '')}
+        >
           <div className="row stall-head">
             <div>
               <div className="kicker">Stall workspace</div>

@@ -1,3 +1,5 @@
+import CounterPayment from './CounterPayment'
+import './queue.css'
 import React, { useState, useEffect, useRef } from 'react'
 import { RefreshCw, Bell, ChefHat, Check } from 'lucide-react'
 import { Stage, ReceiptLines, PickupReference } from '../../shared/Receipt'
@@ -26,7 +28,7 @@ export default function Kitchen({
     try {
       const query = history
         ? '&stage=' + filter + '&limit=21&offset=' + offset
-        : ''
+        : '&stage=queue'
       const data = await request('orders?stall_id=' + stall.stall_id + query)
       if (id === sequence.current) {
         setOrders(data.orders)
@@ -48,10 +50,12 @@ export default function Kitchen({
       clearInterval(timer)
     }
   }, [offset, filter])
+  const active = orders?.filter((o) => o.stage !== 'pending') || []
+  const pending = orders?.filter((o) => o.stage === 'pending') || []
   function ticket(o) {
     const [action, next, Icon] = steps[o.stage] || []
     return (
-      <article key={o.order_id}>
+      <article className={'ticket-' + o.stage} key={o.order_id}>
         <div className="row">
           <strong>#{o.order_id.slice(0, 8).toUpperCase()}</strong>
           <small>
@@ -65,13 +69,38 @@ export default function Kitchen({
         </div>
         <ServiceLabel service={o.service} />
         <ReceiptLines order={o} showPrices={history} />
-        <div className="row line">
+        <div className="row line ticket-total">
           <small>
-            {o.payment_status} · {money(o.total_minor, o.currency)}
+            {o.payment_method === 'upi'
+              ? 'Direct UPI'
+              : o.payment_method === 'cash'
+                ? 'Cash'
+                : 'Online'}{' '}
+            · {money(o.total_minor, o.currency)}
           </small>
           <Stage stage={o.stage} />
         </div>
         <PickupReference id={o.order_id} />
+        {o.payment_status === 'failed' && (
+          <small>Payment failed — waiting for retry</small>
+        )}
+        {!history &&
+          o.stage === 'pending' &&
+          o.payment_method === 'cash' &&
+          o.payment_status === 'pending' && (
+            <CounterPayment
+              order={o}
+              busy={busy}
+              onConfirm={(method) =>
+                run(async () => {
+                  await request('orders/' + o.order_id + '/payment', 'POST', {
+                    method,
+                  })
+                  await refresh()
+                })
+              }
+            />
+          )}
         {!history && next && (
           <button
             className={'full ' + (next === 'ready' ? 'gold' : 'primary')}
@@ -92,8 +121,13 @@ export default function Kitchen({
   }
   return (
     <>
-      <div className="row">
-        <h2>{history ? 'Order history' : 'Kitchen board'}</h2>
+      <div className="row queue-heading">
+        <div>
+          <h2>{history ? 'Order history' : 'Order queue'}</h2>
+          {!history && orders && (
+            <small>{active.length} active · Oldest first</small>
+          )}
+        </div>
         {history ? (
           <select
             value={filter}
@@ -149,31 +183,20 @@ export default function Kitchen({
           </div>
         </>
       ) : (
-        <div className="board">
-          {Object.keys(steps).map((stage, index) => {
-            const queue = orders.filter((o) => o.stage === stage).reverse()
-            return (
-              <section key={stage}>
-                <div className="row">
-                  <h3>{['New orders', 'Preparing', 'Ready'][index]}</h3>
-                  <span className="badge">{queue.length}</span>
-                </div>
-                {queue.map(ticket)}
-                {!queue.length && (
-                  <p>
-                    {
-                      [
-                        'Waiting for paid orders',
-                        'Nothing cooking yet',
-                        'No pickups waiting',
-                      ][index]
-                    }
-                  </p>
-                )}
-              </section>
-            )
-          })}
-        </div>
+        <>
+          <section aria-label="Paid orders" className="queue-grid">
+            {active.map(ticket)}
+          </section>
+          {!active.length && (
+            <p className="queue-empty">No paid orders waiting.</p>
+          )}
+          {pending.length > 0 && (
+            <section className="queue-pending" aria-label="Pending payments">
+              <h2>Pending payment · {pending.length}</h2>
+              <div className="queue-grid">{pending.map(ticket)}</div>
+            </section>
+          )}
+        </>
       )}
     </>
   )

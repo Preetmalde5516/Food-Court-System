@@ -1,0 +1,121 @@
+.owner .workspace.kitchen {
+  width: min(96%, 1600px);
+}
+.kitchen .stall-head h1 {
+  font-size: clamp(32px, 3.4vw, 48px);
+}
+.kitchen .queue-heading {
+  margin: 24px 0 16px;
+}
+.kitchen .queue-heading h2 {
+  margin: 0;
+}
+.kitchen .queue-heading small {
+  margin-top: 5px;
+}
+.queue-grid {
+  display: grid;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  gap: 14px;
+}
+.queue-grid article {
+  margin: 0;
+  padding: 16px;
+  border-radius: 15px;
+  display: flex;
+  flex-direction: column;
+  border-top: 4px solid var(--ready);
+}
+.queue-grid .ticket-preparing {
+  border-top-color: var(--preparing);
+}
+.queue-grid .ticket-ready {
+  border-top-color: var(--ink);
+}
+.queue-grid .ticket-pending {
+  border-top-color: var(--paid);
+  background: #fffdf8;
+}
+.queue-grid .row {
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.queue-grid .line {
+  margin-top: 12px;
+  padding-top: 10px;
+  font-size: 15px;
+}
+.queue-grid .ticket-total {
+  margin-bottom: 8px;
+}
+.queue-grid .badge {
+  padding: 5px 9px;
+  font-size: 12px;
+}
+.queue-grid .service-label {
+  align-self: flex-start;
+}
+.queue-grid .pickup {
+  margin: 4px 0 10px;
+}
+.queue-grid .pickup small {
+  overflow-wrap: anywhere;
+}
+.queue-grid .full {
+  margin: auto 0 0;
+  padding: 12px 6px;
+  font-size: 14px;
+}
+.queue-grid .counter-payment {
+  margin-top: auto;
+}
+.counter-payment label {
+  font-size: 13px;
+  margin: 4px 0 10px;
+}
+.counter-payment select {
+  padding: 9px;
+  font-size: 15px;
+}
+.queue-pending {
+  margin-top: 34px;
+  border-top: 1px solid var(--line);
+}
+.queue-pending h2 {
+  font-size: 25px;
+}
+.queue-empty {
+  padding: 24px;
+  border-radius: 14px;
+  background: var(--mint);
+  text-align: center;
+}
+@media (max-width: 1100px) {
+  .queue-grid {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+  }
+}
+@media (max-width: 900px) {
+  .queue-grid {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+}
+@media (max-width: 700px) {
+  .queue-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .owner .workspace.kitchen {
+    width: 92%;
+  }
+}
+@media (max-width: 460px) {
+  .queue-grid {
+    grid-template-columns: 1fr;
+  }
+  .queue-heading h2 {
+    font-size: 23px;
+  }
+  .queue-heading button {
+    padding-inline: 6px;
+  }
+}
