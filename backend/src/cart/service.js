@@ -33,19 +33,3 @@ export async function checkout(db, token, key) {
   const { rows: [row] } = await db.query('SELECT ordering.submit($1,$2) AS checkout_id', [token, key])
   return receipt(db, token, row.checkout_id)
 }
-
-export async function withVisit(pool, token, operation) {
-  const db = await pool.connect()
-  try {
-    await db.query('BEGIN')
-    const { rows: [visit] } = await db.query('SELECT ordering.cart_currency($1) AS currency', [token])
-    const response = await operation(db, visit.currency)
-    await db.query('COMMIT')
-    return response
-  } catch (error) {
-    await db.query('ROLLBACK').catch(() => {})
-    throw error
-  } finally {
-    db.release()
-  }
-}

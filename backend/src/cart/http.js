@@ -1,5 +1,7 @@
+import { visits, visitToken } from '../visits/http.js'
+import { withVisit } from '../visits/service.js'
 import { createServer } from 'node:http'
-import { checkout, readCart, withVisit } from './service.js'
+import { checkout, readCart } from './service.js'
 
 import { validId, RequestError, jsonBody } from '../http.js'
 import { guestMenu, ownerMenu } from '../menu/http.js'
@@ -26,21 +28,8 @@ async function route(pool, req, res, secure, owner, adapter) {
   if (path === '/api/payments/result') return paymentResult(adapter, req)
   if (path === '/api/owner/orders' || path.startsWith('/api/owner/orders/')) return ownerOrders(owner, req, path)
   if (path.startsWith('/api/owner/')) return ownerMenu(owner, req, res, path)
-  if (method === 'POST' && path === '/api/visits') {
-    const { qr_id, name, phone } = await jsonBody(req)
-    if (!validId(qr_id) || typeof name !== 'string' || !name.trim() || name.length > 120 ||
-        typeof phone !== 'string' || !/^\+[1-9]\d{6,14}$/.test(phone)) {
-      throw new RequestError(400, 'Expected QR ID, name and international phone number')
-    }
-    const { rows: [visit] } = await pool.query('SELECT ordering.begin_visit($1,$2,$3) AS token',
-      [qr_id, name.trim(), phone])
-    res.setHeader('Set-Cookie', 'fc_visit=' + visit.token +
-      '; HttpOnly; SameSite=Strict; Path=/api; Max-Age=21600' + (secure ? '; Secure' : ''))
-    res.statusCode = 201
-    return { started: true }
-  }
-
-  const token = req.headers.cookie?.match(/(?:^|;\s*)fc_visit=([^;]+)/)?.[1]
+  if (path === '/api/visits' || path.startsWith('/api/visits/')) return visits(pool, req, res, path, secure)
+  const token = visitToken(req)
   if (!validId(token)) throw new RequestError(401, 'Start a visit first')
   if (path === '/api/payments' || path.startsWith('/api/payments/')) {
     return withVisit(pool, token, db => guestPayments(db, token, method, path))
@@ -102,4 +91,3 @@ export function createCartServer(pool, { secure = true, owner, adapter } = {}) {
     }
   })
 }
-

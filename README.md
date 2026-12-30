@@ -1,6 +1,6 @@
 # Food-Court-System
 
-Node.js guest cart, menu, order and pickup notification APIs and PostgreSQL database. No frontend, owner login, payment gateway or messaging provider is connected yet.
+Node.js visit, cart, menu, order, payment and pickup notification APIs and PostgreSQL database. No frontend, owner login, payment gateway or messaging provider is connected yet.
 
 ## Guest cart backend
 
@@ -79,6 +79,20 @@ GET /api/owner/menu returns the signed-in owner's stalls, including empty or clo
 
 Only name and price_minor are required for a new item. Prices use integral minor units; a new category label on an item is registered for that stall. Out-of-scope stalls and items return 404. Price and availability changes affect future checkout validation, not prior receipts.
 
+## Visits
+
+Apply [008](database/migrations/008_visits.sql) with the migrate action and reapply [guest permissions](database/guest-grants.sql) before starting this version. The [visit routes](backend/src/visits/http.js) use the existing six-hour session; there is no phone-number login or public order lookup.
+
+| Request | Behavior |
+|---|---|
+| GET /api/visits/qr/:qrId | Public active QR context: court name, location label and currency only. Unknown or disabled codes return 404. |
+| POST /api/visits | Submit qr_id, name and phone. Include the international + prefix; spaces, hyphens and parentheses are stripped. Every successful submission creates a distinct visit and replaces the browser cookie. |
+| GET /api/visits/current | Restore the current session from its HttpOnly cookie. Returns the customer name, last four phone digits, court, location, currency, creation and expiry times. Missing, expired or revoked sessions return 401. |
+| DELETE /api/visits/current | Invalidate the current session server-side, clear its cart and expire the cookie. Safe to repeat. Purchases and pickup jobs remain intact. |
+
+On a shared device, explicitly end the current visit before starting another. Disabling a QR blocks new scans, not existing customers tracking already-paid orders. Never put the private cookie in URLs or logs.
+
+
 ## Payments
 
 After [007](database/migrations/007_payments.sql), reapply guest grants as below. GET /api/payments lists this visit's attempts, including failures. GET /api/payments/:attemptId returns one. POST /api/payments/:attemptId/retry creates a pending attempt only for a verified failure. Repeating the same request returns the same successor. A timeout or pending payment is not a failure. No route charges a card or contacts a gateway.
@@ -154,30 +168,30 @@ PostgreSQL 17.12, plain SQL migrations and PowerShell. There is no ORM. [003](da
 .\database\local.ps1 migrate
 ~~~
 
-The original test command runs [checkout.sql](database/tests/checkout.sql) in a rolled-back transaction. The verify command runs it on 001, seeds [legacy records](database/tests/legacy.sql), rehearses [002](database/migrations/002_ordering.sql) with ROLLBACK instead of COMMIT, [checks rollback](database/tests/rollback.sql), applies 002 through 007, then runs the original and [multi-stall tests](database/tests/ordering.sql). It needs local database and role creation privileges. Test roles are transaction-scoped and the scratch database is dropped in a finally block. No payment or messaging network calls are made.
+The original test command runs [checkout.sql](database/tests/checkout.sql) in a rolled-back transaction. The verify command runs it on 001, seeds [legacy records](database/tests/legacy.sql), rehearses [002](database/migrations/002_ordering.sql) with ROLLBACK instead of COMMIT, [checks rollback](database/tests/rollback.sql), applies 002 through 008, then runs the original and [multi-stall tests](database/tests/ordering.sql). It needs local database and role creation privileges. Test roles are transaction-scoped and the scratch database is dropped in a finally block. No payment or messaging network calls are made.
 
-002 through 007 are individually transactional. With ON_ERROR_STOP a failing noninteractive migration disconnects and rolls back; in an open SQL session run ROLLBACK; before retrying. After commit, keep purchase data: stop new ordering writes, retain the applied migrations, and apply a reviewed corrective migration rather than dropping tables or rerunning 001. For example, from the project root after preparing 008:
+002 through 008 are individually transactional. With ON_ERROR_STOP a failing noninteractive migration disconnects and rolls back; in an open SQL session run ROLLBACK; before retrying. After commit, keep purchase data: stop new ordering writes, retain the applied migrations, and apply a reviewed corrective migration rather than dropping tables or rerunning 001. For example, from the project root after preparing 009:
 
 ~~~powershell
 .\database\local.ps1 shell
 # At the psql prompt:
 \set ON_ERROR_STOP on
-\i database/migrations/008_correction.sql
+\i database/migrations/009_correction.sql
 ~~~
 
-008 is an example filename, not a pending migration. Rehearse corrections on a disposable copy first. The migrate action recognizes 002 by its ordering schema, 003 by cart_details, 004 by menu_stalls, 005 by inbox, 006 by visit_orders and 007 by visit_payments.
+009 is an example filename, not a pending migration. Rehearse corrections on a disposable copy first. The migrate action recognizes 002 by its ordering schema, 003 by cart_details, 004 by menu_stalls, 005 by inbox, 006 by visit_orders, 007 by visit_payments and 008 by current_visit.
 
 ## Application boundaries
 
 - [Customer ordering](frontend/src/customer/ordering/): QR form, court menu, cart and history.
 - Owner [menu](frontend/src/owner/menu/) and [orders](frontend/src/owner/orders/): separate management screens. [Shared](frontend/src/shared/) is for common UI and client types.
-- [Backend](backend/src/): [cart](backend/src/cart/) handles guest visits, cart edits and checkout. [Menu](backend/src/menu/) serves customers and manages owner menus with [token verification](backend/src/auth/owner.js). Frontend folders are placeholders. [Backend tests](backend/tests/) remain separate from database tests.
+- [Backend](backend/src/): [Visits](backend/src/visits/) handles guest sessions; [cart](backend/src/cart/) handles cart edits and checkout. [Menu](backend/src/menu/) serves customers and manages owner menus with [token verification](backend/src/auth/owner.js). Frontend folders are placeholders. [Backend tests](backend/tests/) remain separate from database tests.
 
 ## Data model and backend contract
 
 | Relationship | Rules |
 |---|---|
-| courts → qr_codes → visits | ordering.begin_visit requires an active QR, name and normalized international phone. Keep the returned random UUID in a private server session, never in QR URLs or logs. Six-hour default expiry; existing visits expire six hours after creation. No phone-based lookup. |
+| courts → qr_codes → visits | ordering.begin_visit requires an active QR, name and normalized international phone. Keep the returned random UUID in the private HttpOnly cookie, never in QR URLs or logs. Six-hour default expiry; existing visits expire six hours after creation. No phone-based lookup. |
 | owners → stalls → menu_categories / menu_items | Existing auth_subject maps to owned stalls. Category names are scoped by stall and cascade on rename. Existing item categories are copied without changing ownership. |
 | visits → cart_lines → menu_items | ordering.menu lists open stalls' available items. set_line takes quantity, confirmed minor-unit price and currency; zero quantity removes a line. Cross-court lines are rejected. |
 | visits → checkouts → stall_orders → order_items | ordering.submit locks the visit, checks current prices, currency, availability and active merchants, snapshots lines, creates attempts and clears the cart atomically. Reuse the same submission UUID on retry. A price change requires review and set_line again. history returns tickets and receipt lines for that visit only. |
