@@ -25,7 +25,14 @@ export default function Orders({ orders, run, refresh, busy, open }) {
           <ReceiptLines order={o} />
           <div className="row line">
             <strong>{money(o.total_minor, o.currency)}</strong>
-            <span>Payment: {o.payment_status}</span>
+            <span>
+              {o.payment_method === 'upi'
+                ? 'Direct UPI'
+                : o.payment_method === 'cash'
+                  ? 'Cash'
+                  : 'Online'}{' '}
+              · {o.payment_status}
+            </span>
           </div>
           <PickupReference id={o.order_id} />
           {o.payment_status === 'failed' && (
@@ -42,7 +49,14 @@ export default function Orders({ orders, run, refresh, busy, open }) {
               Retry payment
             </button>
           )}
-          {o.payment_status === 'pending' && (
+          {o.payment_status === 'pending' && o.payment_method === 'cash' && (
+            <p className="counter-note">
+              Pay {money(o.total_minor, o.currency)} at {o.stall_name} to
+              confirm your order. Show your pickup reference and pay by cash or
+              direct UPI.
+            </p>
+          )}
+          {o.payment_status === 'pending' && o.payment_method !== 'cash' && (
             <p>
               Online payment isn’t connected yet. Preparation starts after
               payment is confirmed.

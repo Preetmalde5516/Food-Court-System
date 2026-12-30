@@ -175,3 +175,10 @@
 .pickup-form input {
   scroll-margin-block: 180px;
 }
+.content .counter-note {
+  background: var(--highlight);
+  color: var(--ink);
+  padding: 12px 14px;
+  margin-block: 12px;
+  border-radius: 10px;
+}

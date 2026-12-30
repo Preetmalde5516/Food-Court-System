@@ -16,6 +16,8 @@ export default function Cart({
   const service = (s) => stalls.find((i) => i.stall_id === s.stall_id)?.service
   const ready = cart.can_checkout && cart.stalls.every(service)
   const [confirming, setConfirming] = useState(false)
+  const [methods, setMethods] = useState({})
+  const methodFor = (s) => methods[s.stall_id] ?? 'online'
   const price = (n) => money(n, cart.currency)
   return (
     <>
@@ -58,6 +60,25 @@ export default function Cart({
                   </option>
                 ))}
               </select>
+              <label>
+                Payment for {s.stall_name}
+                <select
+                  value={methodFor(s)}
+                  disabled={busy}
+                  onChange={(event) =>
+                    setMethods({ ...methods, [s.stall_id]: event.target.value })
+                  }
+                >
+                  <option value="online">Online payment</option>
+                  <option value="cash">Cash at the stall</option>
+                </select>
+              </label>
+              {methodFor(s) === 'cash' && (
+                <p className="counter-note">
+                  Pay at {s.stall_name} to confirm your order. You can also pay
+                  there by UPI.
+                </p>
+              )}
               {s.items.map((i) => (
                 <div key={i.item_id} className="row line">
                   <div>
@@ -123,7 +144,14 @@ export default function Cart({
                       ? ''
                       : 'Enter a mobile number with its country code.',
                   )
-                if (e.currentTarget.reportValidity()) checkout({ name, phone })
+                if (e.currentTarget.reportValidity())
+                  checkout({
+                    name,
+                    phone,
+                    payment_methods: Object.fromEntries(
+                      cart.stalls.map((s) => [s.stall_id, methodFor(s)]),
+                    ),
+                  })
               }}
               onInput={(e) => e.target.setCustomValidity('')}
             >
@@ -164,6 +192,12 @@ export default function Cart({
                   />
                 </div>
               </label>
+              {cart.stalls.some((s) => methodFor(s) === 'cash') && (
+                <p className="counter-note">
+                  Pay at the selected stalls to confirm your order. Preparation
+                  starts after payment.
+                </p>
+              )}
               <button className="primary full" disabled={busy}>
                 Confirm order · {price(cart.total_minor)}
               </button>
