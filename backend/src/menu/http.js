@@ -1,0 +1,78 @@
+import { RequestError, validId, jsonBody } from '../http.js'
+import { withOwner, listMenu, changeCategory, saveItem } from './service.js'
+
+function label(value, limit = 100) {
+  if (typeof value !== 'string' || !value.trim() || value.length > limit || value.includes('\0')) {
+    throw new RequestError(400, 'Invalid menu text')
+  }
+  return value.trim()
+}
+
+function itemFields(body, creating) {
+  const allowed = ['name','category','description','price_minor','available']
+  if (!Object.keys(body).length || Object.keys(body).some(k => !allowed.includes(k))) {
+    throw new RequestError(400, 'Invalid menu fields')
+  }
+  if (creating || 'name' in body) body.name = label(body.name, 160)
+  if (body.category != null) body.category = label(body.category)
+  if (body.description != null) body.description = label(body.description, 2000)
+  if ('available' in body && typeof body.available !== 'boolean') throw new RequestError(400, 'Expected boolean availability')
+  if (creating || 'price_minor' in body) {
+    const price = body.price_minor
+    if (!(typeof price === 'string' || Number.isSafeInteger(price)) ||
+        !/^(0|[1-9][0-9]{0,18})$/.test(price) || BigInt(price) > 9223372036854775807n) {
+      throw new RequestError(400, 'Invalid price_minor')
+    }
+  }
+  return body
+}
+
+export async function guestMenu(db, token, url) {
+  const params = new URL(url, 'http://localhost').searchParams
+  const stall = params.get('stall_id')
+  if (stall !== null && !validId(stall)) throw new RequestError(400, 'Invalid stall ID')
+  const category = params.get('category')
+  const search = params.get('q')?.trim() || null
+  if ([category,search].some(v => v?.includes('\0'))) throw new RequestError(400, 'Invalid filter')
+  const { rows } = await db.query(`
+    SELECT * FROM ordering.menu($1)
+    WHERE ($2::uuid IS NULL OR stall_id=$2) AND ($3::text IS NULL OR category=$3)
+      AND ($4::text IS NULL OR strpos(lower(item_name),lower($4))>0)
+    ORDER BY stall_name,item_name,item_id`, [token,stall,category,search])
+  return rows
+}
+
+export async function ownerMenu(owner, req, res, path) {
+  if (!owner) throw new RequestError(503, 'Owner API not configured')
+  const subject = await owner.verify(req.headers.authorization)
+  const method = req.method
+  if (method === 'GET' && path === '/api/owner/menu') return withOwner(owner.pool, subject, listMenu)
+  const match = path.match(/^\/api\/owner\/stalls\/([^/]+)\/(items|categories)(?:\/([^/]+))?$/)
+  if (!match) throw new RequestError(404, 'Unknown menu route')
+  const [,stallId,kind,key] = match
+  if (!validId(stallId)) throw new RequestError(400, 'Invalid stall ID')
+  const stall = stallId.toLowerCase()
+  const creating = method === 'POST' && !key
+  if (!creating && !(key && ['PATCH','DELETE'].includes(method))) throw new RequestError(405, 'Unsupported menu operation')
+  const body = method === 'DELETE' ? null : await jsonBody(req)
+  let operation
+  if (kind === 'items') {
+    if (key && !validId(key)) throw new RequestError(400, 'Invalid item ID')
+    const changes = body ? itemFields(body, creating) : { available: false }
+    operation = db => saveItem(db, stall, key ?? null, changes)
+  } else {
+    let previous = null
+    if (key) {
+      try { previous = decodeURIComponent(key) } catch { throw new RequestError(400, 'Invalid category encoding') }
+      if (previous.includes('\0')) throw new RequestError(400, 'Invalid category')
+    }
+    const name = body ? label(body.name) : null
+    operation = db => changeCategory(db, stall, previous, name)
+  }
+  const result = await withOwner(owner.pool, subject, (db, stalls) => {
+    if (!stalls.some(s => s.stall_id === stall)) throw new RequestError(404, 'Stall not found')
+    return operation(db)
+  })
+  if (creating) res.statusCode = 201
+  return result
+}

@@ -1,0 +1,77 @@
+﻿param([ValidateSet('start','stop','test','shell','verify','migrate')] [string]$Action = 'start',
+      [string]$Bin = 'C:\Program Files\PostgreSQL\17\bin')
+$ErrorActionPreference = 'Stop'
+$root = Join-Path $PSScriptRoot '../.local'
+$data = Join-Path $root 'pgdata'
+$passwordFile = Join-Path $root 'dev-password'
+$ctl = Join-Path $Bin 'pg_ctl.exe'
+function Invoke-DatabaseTool($Program, [string[]]$Arguments) {
+    & (Join-Path $Bin $Program) @Arguments
+    if ($LASTEXITCODE -ne 0) { throw "$Program failed: $LASTEXITCODE" }
+}
+if ($Action -eq 'stop') {
+    Invoke-DatabaseTool 'pg_ctl.exe' @('-D',$data,'stop','-m','fast')
+    return
+}
+if (!(Test-Path $passwordFile)) {
+    New-Item -ItemType Directory -Force -Path $root | Out-Null
+    $bytes = New-Object byte[] 32
+    [Security.Cryptography.RandomNumberGenerator]::Create().GetBytes($bytes)
+    Set-Content -Path $passwordFile -Value ([Convert]::ToBase64String($bytes)) -Encoding ascii
+}
+if (!(Test-Path (Join-Path $data 'PG_VERSION'))) {
+    Invoke-DatabaseTool 'initdb.exe' @('-D',$data,'-U','foodcourt_dev','-A','scram-sha-256',"--pwfile=$passwordFile",'-E','UTF8','--locale=C')
+}
+& $ctl -D $data status | Out-Null
+if ($LASTEXITCODE -ne 0) {
+    Invoke-DatabaseTool 'pg_ctl.exe' @('-D',$data,'-l',(Join-Path $root 'postgres.log'),'-o','-h 127.0.0.1 -p 55432','-w','start')
+}
+$oldPassword = $env:PGPASSWORD
+try {
+    $env:PGPASSWORD = Get-Content $passwordFile -TotalCount 1
+    $connection = @('-X','-w','-h','127.0.0.1','-p','55432','-U','foodcourt_dev','-v','ON_ERROR_STOP=1')
+    $psql = Join-Path $Bin 'psql.exe'
+    if ($Action -eq 'verify') {
+        # Only ever create and remove our own uniquely named scratch database.
+        $scratch = 'foodcourt_check_' + [guid]::NewGuid().ToString('N')
+        $admin = $connection + @('-d','postgres')
+        Invoke-DatabaseTool 'psql.exe' ($admin + @('-c',"CREATE DATABASE $scratch TEMPLATE template0"))
+        try {
+            $test = $connection + @('-d',$scratch)
+            foreach ($file in 'migrations/001_initial.sql','tests/checkout.sql','tests/legacy.sql') {
+                Invoke-DatabaseTool 'psql.exe' ($test + @('-f',"$PSScriptRoot/$file"))
+            }
+            $migration = Get-Content -Raw "$PSScriptRoot/migrations/002_ordering.sql"
+            if ($migration -notmatch 'COMMIT;\s*$') { throw 'Expected transactional migration' }
+            ($migration -replace 'COMMIT;\s*$', 'ROLLBACK;') | & $psql @test
+            if ($LASTEXITCODE) { throw 'Migration rehearsal failed' }
+            foreach ($file in 'tests/rollback.sql','migrations/002_ordering.sql','migrations/003_cart.sql','migrations/004_menu.sql','tests/checkout.sql','tests/ordering.sql') {
+                Invoke-DatabaseTool 'psql.exe' ($test + @('-f',"$PSScriptRoot/$file"))
+            }
+        } finally {
+            Invoke-DatabaseTool 'psql.exe' ($admin + @('-c',"DROP DATABASE $scratch"))
+        }
+        return
+    }
+    $exists = & $psql @connection -d postgres -Atc "SELECT 1 FROM pg_database WHERE datname='foodcourt'"
+    if ($LASTEXITCODE) { throw 'Connection failed' }
+    if (!$exists) { Invoke-DatabaseTool 'psql.exe' ($connection + @('-d','postgres','-c','CREATE DATABASE foodcourt')) }
+    $connection += @('-d','foodcourt')
+    $installed = & $psql @connection -Atc "SELECT 1 FROM pg_namespace WHERE nspname='foodcourt'"
+    if ($LASTEXITCODE) { throw 'Schema check failed' }
+    if (!$installed) { Invoke-DatabaseTool 'psql.exe' ($connection + @('-f',"$PSScriptRoot/migrations/001_initial.sql")) }
+    if ($Action -eq 'migrate') {
+        $upgraded = & $psql @connection -Atc "SELECT 1 FROM pg_namespace WHERE nspname='ordering'"
+        if ($LASTEXITCODE) { throw 'Migration check failed' }
+        if (!$upgraded) { Invoke-DatabaseTool 'psql.exe' ($connection + @('-f',"$PSScriptRoot/migrations/002_ordering.sql")) }
+        $cart = & $psql @connection -Atc "SELECT to_regprocedure('ordering.cart_details(uuid)') IS NOT NULL"
+        if ($LASTEXITCODE) { throw 'Cart migration check failed' }
+        if ($cart -eq 'f') { Invoke-DatabaseTool 'psql.exe' ($connection + @('-f',"$PSScriptRoot/migrations/003_cart.sql")) }
+        $menu = & $psql @connection -Atc "SELECT to_regprocedure('ordering.menu_stalls()') IS NOT NULL"
+        if ($LASTEXITCODE) { throw 'Menu migration check failed' }
+        if ($menu -eq 'f') { Invoke-DatabaseTool 'psql.exe' ($connection + @('-f',"$PSScriptRoot/migrations/004_menu.sql")) }
+    }
+    if ($Action -eq 'test') { Invoke-DatabaseTool 'psql.exe' ($connection + @('-f',"$PSScriptRoot/tests/checkout.sql")) }
+    if ($Action -eq 'shell') { & $psql @connection }
+    Write-Output 'foodcourt database: 127.0.0.1:55432'
+} finally { $env:PGPASSWORD = $oldPassword }

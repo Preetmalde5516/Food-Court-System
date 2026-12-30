@@ -1,0 +1,132 @@
+﻿# Food court ordering
+
+Node.js guest cart and owner menu APIs and PostgreSQL database. No frontend, owner login, payment gateway or messaging provider is connected yet.
+
+## Guest cart backend
+
+Node 22+ and npm. The [HTTP integration test](backend/tests/cart.test.js) launches the real server with separate restricted guest and owner logins and disposable PostgreSQL database on the local cluster. It does not migrate the existing foodcourt database.
+
+~~~powershell
+.\database\local.ps1 start
+npm.cmd --prefix backend ci
+npm.cmd --prefix backend test
+~~~
+
+To run against your own private development data, first run the migrate action below, then open the shell action from the project root. Create a dedicated login once, set a password interactively, and apply the guest grants (repeat the grants after upgrading):
+
+~~~sql
+CREATE ROLE foodcourt_cart LOGIN;
+\password foodcourt_cart
+\set guest_api foodcourt_cart
+\i database/guest-grants.sql
+\q
+~~~
+
+Set DATABASE_URL in the backend process environment to a PostgreSQL connection URI for foodcourt_cart at 127.0.0.1:55432/foodcourt (URL-encode the password). Run `npm.cmd --prefix backend start`. The [server](backend/src/server.js) binds to loopback on PORT (default 3000). Never use the cluster administrator login. Production requires NODE_ENV=production and same-origin HTTPS with the original Host forwarded. Keep the HttpOnly visit cookie private; it is a bearer credential. Use active QR and menu records from the target database; the tests do not seed permanent data.
+
+| Method and path | Input and result |
+|---|---|
+| POST /api/visits | JSON with qr_id, name and phone (e.g. +12025550123). Returns 201 and sets the six-hour cookie. |
+| GET /api/menu | Open stalls' available items and current prices. |
+| GET /api/cart | Lines grouped by stall, subtotals, total_minor, needs_review and can_checkout. |
+| PUT /api/cart/items/:itemId | Set absolute quantity with JSON such as {"quantity":2,"price_minor":"25000","currency":"INR"}. Confirm the current menu price. |
+| DELETE /api/cart/items/:itemId | Remove one line; returns updated cart. |
+| DELETE /api/cart | Clear this visit's cart. |
+| POST /api/cart/checkout | Send a fresh UUID in Idempotency-Key per submission. Reuse it on retry. Returns checkout_id, orders and total_minor without charging anyone. |
+
+Use application/json for request bodies. Monetary outputs are decimal strings in minor units. A 401 means start another visit. On 409 refresh the cart/menu and resolve unavailable items, price changes or payment setup before submitting again. Cart totals use quoted prices; checkout always revalidates them.
+
+## Local PostgreSQL (Windows)
+
+Run from the project root in PowerShell with PostgreSQL 17 installed:
+
+~~~powershell
+.\database\local.ps1 start
+.\database\local.ps1 test
+.\database\local.ps1 shell
+.\database\local.ps1 stop
+~~~
+
+The first start creates a separate loopback-only PostgreSQL cluster in the ignored .local directory and applies [the initial schema](database/migrations/001_initial.sql). Subsequent starts reuse it. Pass -Bin with the PostgreSQL bin directory if installed elsewhere. Starting the cluster does not upgrade an existing database.
+
+Database and schema: foodcourt. Host: 127.0.0.1, port: 55432. Local administrator: foodcourt_dev. Its generated password stays in .local/dev-password. Never ship this folder or use this admin account in production. In the SQL shell use SET search_path = foodcourt, pg_catalog; before querying unqualified tables.
+
+## Menu API
+
+Guest GET /api/menu keeps the original array format. Optional query parameters: stall_id (UUID), category (exact label), q (case-insensitive item name substring). Only available items at open stalls in the current visit's court are returned.
+
+Owner routes require a separate database pool and signed bearer token. Without both owner settings the guest API still works; owner requests return 503 when not configured. After [004](database/migrations/004_menu.sql), use the local SQL shell from the project root to set up a dedicated menu login:
+
+~~~sql
+CREATE ROLE foodcourt_menu LOGIN;
+\password foodcourt_menu
+\set owner_api foodcourt_menu
+\i database/menu-grants.sql
+~~~
+
+Set OWNER_DATABASE_URL for this role on the same database as DATABASE_URL. Set OWNER_JWT_SECRET to 32 random bytes encoded as 64 hex characters in the backend environment. Keep this signing secret out of browsers, source control and logs. A trusted issuer must sign HS256 tokens with iss=foodcourt, aud=owner-menu, sub matching owners.auth_subject, iat and exp. The verifier rejects tokens older than one hour. Send Authorization: Bearer <token>. No public token issuance or login endpoint exists. The [integration test](backend/tests/cart.test.js) demonstrates signing with a temporary test key.
+
+GET /api/owner/menu returns the signed-in owner's stalls, including empty or closed stalls, their currency, categories and all items (including unavailable ones). For writes, prefix these paths with /api/owner/stalls/:stallId:
+
+| Method and path | JSON or behavior |
+|---|---|
+| POST /categories | {"name":"Breakfast"} |
+| PATCH /categories/:encodedName | {"name":"Morning specials"}; updates associated items |
+| DELETE /categories/:encodedName | Remove an empty category; returns 409 if still used |
+| POST /items | {"name":"Jini Roll Dosa","price_minor":"25000","category":"Breakfast","description":"Served with chutney","available":true} |
+| PATCH /items/:itemId | Send only changed fields. Use null to clear category or description. |
+| DELETE /items/:itemId | Set available=false without deleting receipt history. PATCH available=true to restore. |
+
+Only name and price_minor are required for a new item. Prices use integral minor units; a new category label on an item is registered for that stall. Out-of-scope stalls and items return 404. Price and availability changes affect future checkout validation, not prior receipts.
+
+## Upgrade and recovery
+
+PostgreSQL 17.12, plain SQL migrations and PowerShell. There is no ORM. [003](database/migrations/003_cart.sql) adds cart session locking, detailed lines and clearing for the [cart service](backend/src/cart/service.js).
+
+~~~powershell
+# Rehearse on a unique disposable database only (recommended check)
+.\database\local.ps1 verify
+# Explicit opt-in upgrade of the private local development database after review
+.\database\local.ps1 migrate
+~~~
+
+The original test command runs [checkout.sql](database/tests/checkout.sql) in a rolled-back transaction. The verify command runs it on 001, seeds [legacy records](database/tests/legacy.sql), rehearses [002](database/migrations/002_ordering.sql) with ROLLBACK instead of COMMIT, [checks rollback](database/tests/rollback.sql), applies 002 through 004, then runs the original and [multi-stall tests](database/tests/ordering.sql). It needs local database and role creation privileges. Test roles are transaction-scoped and the scratch database is dropped in a finally block. No payment or messaging network calls are made.
+
+002 through 004 are individually transactional. With ON_ERROR_STOP a failing noninteractive migration disconnects and rolls back; in an open SQL session run ROLLBACK; before retrying. After commit, keep purchase data: stop new ordering writes, retain the applied migrations, and apply a reviewed corrective migration rather than dropping tables or rerunning 001. For example, from the project root after preparing 005:
+
+~~~powershell
+.\database\local.ps1 shell
+# At the psql prompt:
+\set ON_ERROR_STOP on
+\i database/migrations/005_correction.sql
+~~~
+
+005 is an example filename, not a pending migration. Rehearse corrections on a disposable copy first. The migrate action recognizes 002 by its ordering schema, 003 by cart_details and 004 by menu_stalls.
+
+## Application boundaries
+
+- [Customer ordering](frontend/src/customer/ordering/): QR form, court menu, cart and history.
+- Owner [menu](frontend/src/owner/menu/) and [orders](frontend/src/owner/orders/): separate management screens. [Shared](frontend/src/shared/) is for common UI and client types.
+- [Backend](backend/src/): [cart](backend/src/cart/) handles guest visits, cart edits and checkout. [Menu](backend/src/menu/) serves customers and manages owner menus with [token verification](backend/src/auth/owner.js). Frontend folders are placeholders. [Backend tests](backend/tests/) remain separate from database tests.
+
+## Data model and backend contract
+
+| Relationship | Rules |
+|---|---|
+| courts → qr_codes → visits | ordering.begin_visit requires an active QR, name and normalized international phone. Keep the returned random UUID in a private server session, never in QR URLs or logs. Six-hour default expiry; existing visits expire six hours after creation. No phone-based lookup. |
+| owners → stalls → menu_categories / menu_items | Existing auth_subject maps to owned stalls. Category names are scoped by stall and cascade on rename. Existing item categories are copied without changing ownership. |
+| visits → cart_lines → menu_items | ordering.menu lists open stalls' available items. set_line takes quantity, confirmed minor-unit price and currency; zero quantity removes a line. Cross-court lines are rejected. |
+| visits → checkouts → stall_orders → order_items | ordering.submit locks the visit, checks current prices, currency, availability and active merchants, snapshots lines, creates attempts and clears the cart atomically. Reuse the same submission UUID on retry. A price change requires review and set_line again. history returns tickets and receipt lines for that visit only. |
+| stall_orders → payment_accounts / payments | Each order fixes one merchant and currency. Rotate accounts by deactivating and inserting, never repointing. Amounts are integer minor units (INR by default); each stall subtotal must be positive. Payment attempts reference their predecessor on retry. |
+| stall_orders → ready_notifications | One queue row per order. pickup_jobs supplies the stall name, order UUID as pickup reference, visit phone, delivery state, attempt count and message reference. Restrict this view to the future worker. |
+
+### Access and integrations still required
+
+Use [grants.sql](database/grants.sql) with psql variables guest_api, owner_api and payment_api naming three separate, unprivileged backend roles. No browser, stall owner or guest gets SQL credentials. Do not give these roles table access, schema creation privileges or membership in one another. The migration grants no application access by default.
+
+- Owner backend: verify login first. In one transaction use parameterized SELECT set_config('foodcourt.subject', $1, true) with the verified subject, then call ordering.my_stalls, owner_menu, categories, save_category, save_item, owner_orders or advance. Never accept a subject from request data. The setting is a server assertion, not authentication; anyone with that SQL login can set it. Owner results omit phone numbers and private visit IDs.
+- Payment backend: after commit read ordering.payment_target and use the attempt UUID for gateway idempotency. Verify the provider signature and final result externally before calling record_result with the matching attempt, provider, merchant, amount, currency, reference and paid/failed result. A timeout is not a failure. Only a confirmed failure permits ordering.retry; never retry an ambiguous charge. No gateway credentials belong in these tables.
+- ticket_summary derives paid from a successful payment while the order is pending. The owner advances paid → preparing → ready → collected. The existing mark_ready function writes Ready and its job together. Legacy checkouts have a null request key and retain the original payment path; 002 does not reinterpret old payment outcomes.
+- A future worker must claim jobs, deduplicate by pickup reference, send via the selected channel and record attempts, sent_at and provider_message_ref. Decide login provider, payment gateway, messaging channel, contact retention and session lifetime before launch.
+
+
