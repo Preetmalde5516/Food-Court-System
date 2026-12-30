@@ -82,6 +82,8 @@ test('customer orders across stalls', async (t) => {
     'take_away',
   )
   assert.equal(await page.getByLabel('Mobile number').count(), 0)
+  await page.getByLabel('Payment for Mocktail Bar').selectOption('cash')
+  await page.getByText(/Pay at Mocktail Bar to confirm/).waitFor()
   await click('Place order')
   await page.getByLabel('Your name').fill('Test guest')
   await page.getByLabel('Mobile number').fill('123')
@@ -93,6 +95,7 @@ test('customer orders across stalls', async (t) => {
   await page.getByLabel('Mobile number').fill('+12025550123')
   await click('Confirm order · ₹410')
   await page.getByText('Your orders').waitFor()
+  await page.getByText(/Pay ₹160 at Mocktail Bar/).waitFor()
   await page.getByText('Dine in', { exact: true }).waitFor()
   await page.getByText('Take away', { exact: true }).waitFor()
   assert.equal(await page.locator('article').count(), 2)
@@ -164,6 +167,101 @@ test('customer orders across stalls', async (t) => {
       await press('Menu')
       await owner.getByText('Blue Lagoon', { exact: true }).waitFor()
       assert.equal(await owner.getByText('Chutney').count(), 0)
+    },
+  )
+  await t.test(
+    'five per row, pending below, direct UPI confirmation and sales',
+    async () => {
+      const {
+        rows: [{ token }],
+      } = await db.query(
+        "SELECT ordering.begin_visit($1,'Queue guest','+12025550100') AS token",
+        [qr],
+      )
+      const {
+        rows: [drink],
+      } = await db.query(
+        "SELECT * FROM ordering.menu($1) WHERE item_name='Mint Lemonade'",
+        [token],
+      )
+      for (let i = 0; i < 7; i++) {
+        await db.query('SELECT ordering.set_line($1,$2,1,$3,$4)', [
+          token,
+          drink.item_id,
+          drink.price_minor,
+          drink.currency,
+        ])
+        const method = i < 6 ? 'online' : 'cash'
+        await db.query(
+          "SELECT ordering.checkout_methods($1,gen_random_uuid(),'Queue guest','+12025550100',$2)",
+          [token, { [drink.stall_id]: method }],
+        )
+      }
+      await db.query(`SELECT ordering.record_result(p.id,a.provider,a.merchant_ref,p.amount_minor,
+      o.currency,'queue-'||p.id,'paid') FROM payments p JOIN payment_accounts a ON a.id=p.account_id
+      JOIN stall_orders o ON o.id=p.order_id WHERE p.status='pending' AND NOT o.pay_at_stall`)
+      const owner = await browser.newPage({
+        viewport: { width: 1366, height: 920 },
+      })
+      owner.setDefaultTimeout(8000)
+      owner.on('pageerror', (e) => errors.push(e.message))
+      const press = (name) =>
+        owner.getByRole('button', { name, exact: true }).click()
+      await owner.goto(url + 'owner')
+      await press('Mocktail Bar')
+      const paid = owner
+        .getByRole('region', { name: 'Paid orders' })
+        .locator('article')
+      const pending = owner
+        .getByRole('region', { name: 'Pending payments' })
+        .locator('article')
+      await pending.nth(1).waitFor()
+      const tops = await paid.evaluateAll((cards) =>
+        cards.map((c) => c.getBoundingClientRect().top),
+      )
+      assert.equal(tops.length, 6)
+      assert.equal(new Set(tops.slice(0, 5)).size, 1)
+      assert.ok(
+        tops[5] > tops[4] && (await pending.first().boundingBox()).y > tops[5],
+      )
+      if (process.env.UI_PREVIEW)
+        await owner.screenshot({ path: '../.local/queue.png', fullPage: true })
+      const confirm = async (item, method) => {
+        const ticket = owner
+          .locator('.ticket-pending')
+          .filter({ hasText: item })
+        await ticket.getByLabel('Payment received via').selectOption(method)
+        owner.once('dialog', (dialog) => dialog.accept())
+        await ticket.getByRole('button', { name: 'Confirm payment' }).click()
+        await ticket.waitFor({ state: 'detached' })
+      }
+      await confirm('Blue Lagoon', 'upi')
+      await confirm('Mint Lemonade', 'cash')
+      assert.equal(await paid.count(), 8)
+      await press('Sales')
+      await owner.getByText('₹930', { exact: true }).first().waitFor()
+      await owner.getByText('₹820', { exact: true }).first().waitFor()
+      await owner
+        .getByText(/Direct UPI ₹160/)
+        .first()
+        .waitFor()
+      const download = owner.waitForEvent('download')
+      await press('Export month')
+      assert.match(
+        (await download).suggestedFilename(),
+        /^sales-\d{4}-\d{2}\.csv$/,
+      )
+      if (process.env.UI_PREVIEW)
+        await owner.screenshot({ path: '../.local/sales.png', fullPage: true })
+      await owner.setViewportSize({ width: 390, height: 844 })
+      assert.ok(
+        await owner.evaluate(
+          () => document.documentElement.scrollWidth <= innerWidth,
+        ),
+      )
+      await owner.getByLabel('Sales date').fill('2000-01-01')
+      await owner.getByText('No confirmed payments this month.').waitFor()
+      await owner.close()
     },
   )
   await t.test(
