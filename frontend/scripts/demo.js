@@ -7,6 +7,7 @@ try {
   const { url, db } = await sandbox((fn) => cleanup.push(fn))
   console.log('Disposable demo (use fictional details only): ' + url)
   console.log('Demo kitchen: ' + url + 'owner (simulated payments only)')
+  console.log('Demo court admin: ' + url + 'admin')
   const timer = setInterval(async () => {
     try {
       await db.query(`SELECT ordering.record_result(p.id,a.provider,a.merchant_ref,

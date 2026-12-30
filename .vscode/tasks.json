@@ -1,0 +1,18 @@
+{
+	"version": "2.0.0",
+	"tasks": [
+		{
+			"label": "Food Court: Run local demo",
+			"type": "shell",
+			"command": "npm.cmd",
+			"args": [
+				"--prefix",
+				"frontend",
+				"run",
+				"demo"
+			],
+			"isBackground": true,
+			"problemMatcher": []
+		}
+	]
+}

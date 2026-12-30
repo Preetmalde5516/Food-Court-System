@@ -4,7 +4,21 @@ import { createFixture, demoOwnerToken } from '../../backend/tests/fixture.js'
 export async function sandbox(after) {
   const fixture = await createFixture(after)
   const { qr, db, base } = fixture
+  // Only the disposable demo has simulated merchant provisioning.
+  await db.query(`
+    CREATE FUNCTION foodcourt.demo_merchant() RETURNS trigger LANGUAGE plpgsql AS $$
+    BEGIN
+      INSERT INTO foodcourt.payment_accounts(stall_id,provider,merchant_ref,active)
+      VALUES(NEW.id,'test','demo-'||NEW.id,true);
+      RETURN NEW;
+    END $$;
+    CREATE TRIGGER demo_account AFTER INSERT ON foodcourt.stalls
+    FOR EACH ROW EXECUTE FUNCTION foodcourt.demo_merchant();
+  `)
   await db.query("UPDATE courts SET name='Market Square'")
+  await db.query(
+    "UPDATE stalls SET logo=CASE WHEN name='Chula Dosa' THEN '/logos/chula.svg' ELSE '/logos/mocktail.svg' END",
+  )
   await db.query("UPDATE qr_codes SET location_label='Table 04'")
   await db.query(
     "UPDATE menu_items SET category=CASE WHEN name='Blue Lagoon' THEN 'Coolers' ELSE 'Dosas' END",
@@ -36,6 +50,7 @@ export async function sandbox(after) {
             }
             const subject = req.url === '/dosa' ? 'Chula Dosa' : 'Mocktail Bar'
             res.setHeader('Cache-Control', 'no-store')
+            if (req.url === '/admin') return res.end(fixture.adminKey)
             res.end(await demoOwnerToken(fixture.secret, subject))
           })
         },

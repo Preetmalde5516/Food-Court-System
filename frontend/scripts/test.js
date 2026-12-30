@@ -16,7 +16,7 @@ test('customer orders across stalls', async (t) => {
   t.after(async () => {
     while (cleanup.length) await cleanup.pop()()
   })
-  const { url, db } = await sandbox((fn) => cleanup.push(fn))
+  const { url, db, qr } = await sandbox((fn) => cleanup.push(fn))
   const browser = await chromium.launch({
     executablePath: process.env.CHROMIUM_PATH,
   })
@@ -27,21 +27,74 @@ test('customer orders across stalls', async (t) => {
   page.on('pageerror', (e) => errors.push(e.message))
   const click = (name) =>
     page.getByRole('button', { name, exact: true }).click()
-  await page.goto(url)
+  await page.goto(url + '?qr=' + qr)
+  await page.getByText('Market Square', { exact: true }).waitFor()
+  const directory = page.getByRole('region', { name: 'Food stalls' })
+  const choose = (name, choice) =>
+    directory
+      .getByRole('group', { name: 'Order from ' + name })
+      .getByRole('button', { name: choice })
+      .click()
+  await directory.getByText('Chula Dosa').waitFor()
+  assert.equal(await page.getByText('Jini Roll Dosa').count(), 0)
+  assert.equal(await page.getByRole('searchbox').count(), 0)
+  await directory.getByText('₹140').waitFor()
+  await directory.getByText('₹110').waitFor()
+  await directory
+    .locator('img')
+    .evaluateAll((images) => Promise.all(images.map((i) => i.decode())))
+  assert.equal(await directory.locator('img').count(), 2)
   if (process.env.UI_PREVIEW) {
-    await page.getByLabel('Your name').waitFor()
+    await page.evaluate(() => document.fonts.ready)
+    await page.screenshot({ path: '../.local/directory.png' })
+    await page.setViewportSize({ width: 1280, height: 800 })
+    await page.screenshot({ path: '../.local/desktop-directory.png' })
+    await page.setViewportSize({ width: 390, height: 844 })
+  }
+  await choose('Chula Dosa', 'Dine in')
+  if (process.env.UI_PREVIEW) {
+    await page.getByRole('heading', { name: 'Chula Dosa' }).waitFor()
     await page.evaluate(() => document.fonts.ready)
     await page.screenshot({ path: '../.local/customer.png' })
   }
-  await page.getByLabel('Your name').fill('Test guest')
-  await page.getByLabel('Mobile number').fill('+12025550123')
-  await click('Browse menu')
+  assert.equal(await page.getByLabel('Your name').count(), 0)
+  await page.getByRole('heading', { name: 'Chula Dosa' }).waitFor()
+  assert.equal(await page.getByText('Blue Lagoon').count(), 0)
   await click('Add Jini Roll Dosa')
+  await click('All stalls')
+  await choose('Mocktail Bar', 'Take away')
+  await page.getByRole('heading', { name: 'Mocktail Bar' }).waitFor()
+  assert.equal(await page.getByText('Jini Roll Dosa').count(), 0)
+  if (process.env.UI_PREVIEW)
+    await page.screenshot({ path: '../.local/stalls.png' })
   await click('Add Blue Lagoon')
+  await click('All stalls')
+  await directory.getByText('Chula Dosa').waitFor()
+  assert.equal(await page.getByText('Jini Roll Dosa').count(), 0)
   await page.getByText('View cart', { exact: false }).click()
   await page.getByText('₹410', { exact: true }).waitFor()
+  assert.equal(
+    await page.getByLabel('Service for Chula Dosa').inputValue(),
+    'dine_in',
+  )
+  assert.equal(
+    await page.getByLabel('Service for Mocktail Bar').inputValue(),
+    'take_away',
+  )
+  assert.equal(await page.getByLabel('Mobile number').count(), 0)
   await click('Place order')
+  await page.getByLabel('Your name').fill('Test guest')
+  await page.getByLabel('Mobile number').fill('123')
+  await click('Confirm order · ₹410')
+  assert.equal(
+    (await db.query('SELECT count(*) FROM checkouts')).rows[0].count,
+    '0',
+  )
+  await page.getByLabel('Mobile number').fill('+12025550123')
+  await click('Confirm order · ₹410')
   await page.getByText('Your orders').waitFor()
+  await page.getByText('Dine in', { exact: true }).waitFor()
+  await page.getByText('Take away', { exact: true }).waitFor()
   assert.equal(await page.locator('article').count(), 2)
   await page.reload()
   await page.getByRole('button', { name: 'Orders' }).click()
@@ -68,6 +121,7 @@ test('customer orders across stalls', async (t) => {
       await owner.goto(url + 'owner')
       await press('Chula Dosa')
       await press('Start preparing')
+      await owner.getByText('Dine in', { exact: true }).waitFor()
       await owner.getByText('Mark ready').waitFor()
       const reference = await owner.locator('summary').innerText()
       assert.ok(
@@ -93,7 +147,9 @@ test('customer orders across stalls', async (t) => {
       await owner.getByLabel('Category', { exact: true }).selectOption('Sides')
       await press('Save item')
       await owner.getByText('₹25.50').waitFor()
-      await click('Menu')
+      await click('Stalls')
+      await directory.getByText('₹25.50').waitFor()
+      await choose('Chula Dosa', 'Dine in')
       await page.getByText('Chutney', { exact: true }).waitFor()
       await press('Hide Chutney')
       await owner.getByText('Sold out').waitFor()
@@ -108,6 +164,73 @@ test('customer orders across stalls', async (t) => {
       await press('Menu')
       await owner.getByText('Blue Lagoon', { exact: true }).waitFor()
       assert.equal(await owner.getByText('Chutney').count(), 0)
+    },
+  )
+  await t.test(
+    'admin creates a slot, owner claims it, removal blocks access',
+    async () => {
+      const admin = await browser.newPage({
+        viewport: { width: 390, height: 844 },
+      })
+      const owner = await browser.newPage()
+      for (const screen of [admin, owner]) {
+        screen.setDefaultTimeout(8000)
+        screen.on('pageerror', (e) => errors.push(e.message))
+      }
+      const press = (screen, name) =>
+        screen.getByRole('button', { name, exact: true }).click()
+      await admin.goto(url + 'admin')
+      await press(admin, 'Open demo court')
+      await press(admin, 'Rename court')
+      await admin.getByLabel('Court name').fill('Town Square')
+      await press(admin, 'Save name')
+      await admin.getByRole('heading', { name: 'Town Square' }).waitFor()
+      await admin.getByLabel('New stall slot').fill('Tea House')
+      await press(admin, 'Add stall')
+      await press(admin, 'Create invitation')
+      const code = await admin.getByLabel('Invitation code').inputValue()
+      await press(admin, 'Done')
+      await owner.goto(url + 'owner')
+      await press(owner, 'Use invitation code')
+      await owner.getByLabel('Invitation code').fill(code)
+      await press(owner, 'Claim stall')
+      const key = await owner.getByLabel('Private owner key').inputValue()
+      await press(owner, 'Done')
+      await owner.getByRole('heading', { name: 'Tea House' }).waitFor()
+      await press(owner, 'Menu')
+      await press(owner, 'Add item')
+      await owner.getByLabel('Item name').fill('Masala Tea')
+      await owner.getByLabel('Price (INR)').fill('35')
+      await press(owner, 'Save item')
+      await owner.getByText('Masala Tea').waitFor()
+      await press(admin, 'Refresh stalls')
+      const tea = admin.locator('article').filter({ hasText: 'Tea House' })
+      await press(tea, 'Open stall')
+      await tea.getByText(/Owner assigned · Open/).waitFor()
+      if (process.env.UI_PREVIEW)
+        await admin.screenshot({ path: '../.local/admin.png', fullPage: true })
+      assert.equal(
+        await admin.evaluate(
+          () => document.documentElement.scrollWidth <= innerWidth,
+        ),
+        true,
+      )
+      await page.reload()
+      await page.getByText('Town Square', { exact: true }).waitFor()
+      await choose('Tea House', 'Take away')
+      await page.getByText('Masala Tea', { exact: true }).waitFor()
+      admin.once('dialog', (dialog) => dialog.accept())
+      await press(tea, 'Remove')
+      await tea.waitFor({ state: 'detached' })
+      await press(owner, 'Sign out')
+      await owner.getByLabel('Owner key or signed token').fill(key)
+      await press(owner, 'Open workspace')
+      await owner
+        .getByRole('alert')
+        .getByText(/inactive or invalid/)
+        .waitFor()
+      await press(admin, 'Removed')
+      await tea.getByRole('button', { name: 'Restore stall' }).waitFor()
     },
   )
   assert.deepEqual(errors, [])
