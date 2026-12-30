@@ -34,15 +34,27 @@ Give only the resulting admin key to the court operator via a private channel. S
 
 ## Owner workspace
 
-Open /owner at the frontend origin. The [owner workspace](frontend/src/owner/) includes a kitchen board that refreshes every eight seconds, paged history, and a menu editor for prices, availability, descriptions and categories. Use the full pickup reference to verify handover. Choose Mark ready to queue a customer alert.
+Open /owner at the frontend origin. The [owner workspace](frontend/src/owner/) includes a first-in, first-out kitchen queue that refreshes every eight seconds, daily and monthly sales reports, paged history, and a menu editor for prices, availability, descriptions and categories. Use the full pickup reference to verify handover. Choose Mark ready to queue a customer alert.
 
-In the disposable demo below, use two tabs: / for ordering and /owner for the kitchen. The demo runner automatically simulates successful payments for its test stalls. Choose Chula Dosa or Mocktail Bar to act as that owner. These shortcuts exist only in the loopback demo, not in the normal dev server or production build.
+In the disposable demo below, use two tabs: / for ordering and /owner for the kitchen. The demo runner automatically simulates successful online payments only. Cash orders wait for manual confirmation. Choose Chula Dosa or Mocktail Bar to act as that owner. These shortcuts exist only in the loopback demo, not in the normal dev server or production build.
 
 Outside demo mode, enter the private owner key obtained from an invitation or a short-lived signed owner JWT with both owner-menu and owner-orders in the audience array (see Menu API). It stays in memory and is cleared on sign-out or reload. Sign-out does not revoke a separately held JWT. Never enter a signing key. Serve the frontend with an SPA fallback for /owner and /admin and route /api to the backend.
 
+### Kitchen queue and counter payments
+
+The kitchen displays paid, preparing and ready tickets together by original placement time, oldest first. Five tickets fit on each wide desktop row; narrower screens adapt. Pending payments appear separately below. Confirming an unpaid ticket moves it into the active queue according to its original time.
+
+At checkout each stall can be paid separately. For cash, customers are asked to pay at the counter before preparation starts. On the pending ticket, select Cash or Direct UPI and confirm **only after checking receipt of the full amount**. Direct UPI is an owner attestation, not a gateway verification. Do not accept a screenshot as proof. The method cannot be edited after confirmation. Gateway attempts cannot be manually marked paid, and counter orders cannot be charged by the gateway.
+
+- POST /api/cart/checkout accepts payment_methods alongside name and phone, mapping each stall UUID to cash or online. Omission retains the legacy online default. Reuse the same idempotency key only for a retry.
+- GET /api/owner/orders?stage=queue&stall_id=UUID returns active and pending tickets. POST /api/owner/orders/:orderId/payment accepts {"method":"cash"} or {"method":"upi"} for counter tickets. Identical retries are safe; a different second method is rejected.
+- GET /api/owner/orders/sales?stall_id=UUID&month=YYYY-MM returns daily rows and monthly totals by currency for that owner only. Use Sales to select a day, inspect the corresponding month or export CSV. Online equals Direct UPI plus Gateway; total equals Online plus Cash. Only paid attempts count, using confirmation time in Asia/Kolkata (creation time for legacy paid rows without a timestamp). Pending, failed and refunded attempts are excluded. This is a sales summary, not a bank settlement report.
+
+Existing installations: apply [013](database/migrations/013_counter_payments.sql) and [014](database/migrations/014_stall_sales.sql) after the previous migrations. Reapply [guest](database/guest-grants.sql) and [order](database/order-grants.sql) permissions using the existing guest_api and owner_api role variables. No live gateway is enabled by these changes.
+
 ## Customer frontend
 
-Point the printed QR at the frontend URL with ?qr=YOUR_QR_UUID. The [stall directory](frontend/src/customer/Stalls.jsx) shows the court name and scrollable storefronts immediately. Each card displays a logo or initials, stall name and lowest available price. Choose Dine in or Take away to load only the selected menu. Change the selection in the cart; each stall ticket records its own service type at checkout. No personal details are needed to browse. Place order opens the pickup form. Confirm order submits the name and mobile number with the cart. During a visit, switch stalls or select All stalls without clearing the cart. For existing installations apply all migrations through [012](database/migrations/012_storefronts.sql) and reapply [guest](database/guest-grants.sql), [menu](database/menu-grants.sql) and [order](database/order-grants.sql) grants before serving the updated frontend.
+Point the printed QR at the frontend URL with ?qr=YOUR_QR_UUID. The [stall directory](frontend/src/customer/Stalls.jsx) shows the court name and scrollable storefronts immediately. Each card displays a logo or initials, stall name and lowest available price. Choose Dine in or Take away to load only the selected menu. Change the selection in the cart; each stall ticket records its own service type at checkout. No personal details are needed to browse. Place order opens the pickup form. Confirm order submits the name and mobile number with the cart. During a visit, switch stalls or select All stalls without clearing the cart. For existing installations apply all migrations through [014](database/migrations/014_stall_sales.sql) and reapply [guest](database/guest-grants.sql), [menu](database/menu-grants.sql) and [order](database/order-grants.sql) grants before serving the updated frontend.
 
 From the project root with Node 22.12+ and the local PostgreSQL tools:
 
@@ -227,18 +239,18 @@ PostgreSQL 17.12, plain SQL migrations and PowerShell. There is no ORM. [003](da
 .\database\local.ps1 migrate
 ~~~
 
-The original test command runs [checkout.sql](database/tests/checkout.sql) in a rolled-back transaction. The verify command runs it on 001, seeds [legacy records](database/tests/legacy.sql), rehearses [002](database/migrations/002_ordering.sql) with ROLLBACK instead of COMMIT, [checks rollback](database/tests/rollback.sql), applies 002 through 012, then runs the original and [multi-stall tests](database/tests/ordering.sql). It needs local database and role creation privileges. Test roles are transaction-scoped and the scratch database is dropped in a finally block. No payment or messaging network calls are made.
+The original test command runs [checkout.sql](database/tests/checkout.sql) in a rolled-back transaction. The verify command runs it on 001, seeds [legacy records](database/tests/legacy.sql), rehearses [002](database/migrations/002_ordering.sql) with ROLLBACK instead of COMMIT, [checks rollback](database/tests/rollback.sql), applies 002 through 014, then runs the original and [multi-stall tests](database/tests/ordering.sql). It needs local database and role creation privileges. Test roles are transaction-scoped and the scratch database is dropped in a finally block. No payment or messaging network calls are made.
 
-002 through 012 are individually transactional. With ON_ERROR_STOP a failing noninteractive migration disconnects and rolls back; in an open SQL session run ROLLBACK; before retrying. After commit, keep purchase data: stop new ordering writes, retain the applied migrations, and apply a reviewed corrective migration rather than dropping tables or rerunning 001. For example, from the project root after preparing 013:
+002 through 014 are individually transactional. With ON_ERROR_STOP a failing noninteractive migration disconnects and rolls back; in an open SQL session run ROLLBACK; before retrying. After commit, keep purchase data: stop new ordering writes, retain the applied migrations, and apply a reviewed corrective migration rather than dropping tables or rerunning 001. For example, from the project root after preparing 015:
 
 ~~~powershell
 .\database\local.ps1 shell
 # At the psql prompt:
 \set ON_ERROR_STOP on
-\i database/migrations/013_correction.sql
+\i database/migrations/015_correction.sql
 ~~~
 
-013 is an example filename, not a pending migration. Rehearse corrections on a disposable copy first. The migrate action recognizes 002 by its ordering schema, 003 by cart_details, 004 by menu_stalls, 005 by inbox, 006 by visit_orders, 007 by visit_payments, 008 by current_visit, 009 by qr_stalls, 010 by checkout_contact, 011 by court_directory and 012 by storefronts.
+015 is an example filename, not a pending migration. Rehearse corrections on a disposable copy first. The migrate action recognizes 002 by its ordering schema, 003 by cart_details, 004 by menu_stalls, 005 by inbox, 006 by visit_orders, 007 by visit_payments, 008 by current_visit, 009 by qr_stalls, 010 by checkout_contact, 011 by court_directory, 012 by storefronts, 013 by collect_counter and 014 by stall_sales.
 
 ## Application boundaries
 
