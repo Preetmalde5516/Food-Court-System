@@ -1,5 +1,5 @@
 import { createServer } from 'vite'
-import { createFixture } from '../../backend/tests/fixture.js'
+import { createFixture, demoOwnerToken } from '../../backend/tests/fixture.js'
 
 export async function sandbox(after) {
   const fixture = await createFixture(after)
@@ -21,6 +21,26 @@ export async function sandbox(after) {
     )
   }
   const vite = await createServer({
+    plugins: [
+      {
+        name: 'disposable-owner-access',
+        configureServer(server) {
+          server.middlewares.use('/__demo/owner', async (req, res) => {
+            if (
+              req.method !== 'POST' ||
+              req.headers.origin !== 'http://' + req.headers.host ||
+              !/^127\.0\.0\.1:\d+$/.test(req.headers.host)
+            ) {
+              res.writeHead(403).end()
+              return
+            }
+            const subject = req.url === '/dosa' ? 'Chula Dosa' : 'Mocktail Bar'
+            res.setHeader('Cache-Control', 'no-store')
+            res.end(await demoOwnerToken(fixture.secret, subject))
+          })
+        },
+      },
+    ],
     define: { __DEMO_QR__: JSON.stringify(qr) },
     server: {
       host: '127.0.0.1',

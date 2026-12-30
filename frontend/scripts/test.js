@@ -7,7 +7,7 @@ test('customer orders across stalls', async (t) => {
   t.after(async () => {
     while (cleanup.length) await cleanup.pop()()
   })
-  const { url } = await sandbox((fn) => cleanup.push(fn))
+  const { url, db } = await sandbox((fn) => cleanup.push(fn))
   const browser = await chromium.launch({
     executablePath: process.env.CHROMIUM_PATH,
   })
@@ -42,6 +42,60 @@ test('customer orders across stalls', async (t) => {
       () => document.documentElement.scrollWidth <= innerWidth,
     ),
     true,
+  )
+  await t.test(
+    'owner edits a menu and moves a paid ticket through pickup',
+    async () => {
+      await db.query(`SELECT ordering.record_result(p.id,a.provider,a.merchant_ref,p.amount_minor,
+      o.currency,'mock-'||p.id,'paid') FROM payments p JOIN payment_accounts a ON a.id=p.account_id
+      JOIN stall_orders o ON o.id=p.order_id WHERE a.merchant_ref='Chula Dosa'`)
+      const owner = await browser.newPage({
+        viewport: { width: 1280, height: 850 },
+      })
+      owner.setDefaultTimeout(8000)
+      owner.on('pageerror', (e) => errors.push(e.message))
+      const press = (name) =>
+        owner.getByRole('button', { name, exact: true }).click()
+      await owner.goto(url + 'owner')
+      await press('Chula Dosa')
+      await press('Start preparing')
+      await owner.getByText('Mark ready').waitFor()
+      if (process.env.UI_PREVIEW)
+        await owner.screenshot({ path: '../.local/owner.png' })
+      await press('Mark ready')
+      await page.getByRole('button', { name: /Alerts/ }).click()
+      await page.getByText(/is ready for pickup/).waitFor()
+      await click('Mark as read')
+      await press('Mark collected')
+      await press('History')
+      await owner.getByText('collected', { exact: true }).last().waitFor()
+      await owner.setViewportSize({ width: 390, height: 844 })
+      await press('Menu')
+      await owner.getByLabel('New category').fill('Sides')
+      await press('Add category')
+      await owner.getByText('Sides', { exact: true }).waitFor()
+      await press('Add item')
+      await owner.getByLabel('Item name').fill('Chutney')
+      await owner.getByLabel('Price (INR)').fill('25.50')
+      await owner.getByLabel('Category', { exact: true }).selectOption('Sides')
+      await press('Save item')
+      await owner.getByText('₹25.50').waitFor()
+      await click('Menu')
+      await page.getByText('Chutney', { exact: true }).waitFor()
+      await press('Hide Chutney')
+      await owner.getByText('Sold out').waitFor()
+      assert.equal(
+        await owner.evaluate(
+          () => document.documentElement.scrollWidth <= innerWidth,
+        ),
+        true,
+      )
+      await press('Sign out')
+      await press('Mocktail Bar')
+      await press('Menu')
+      await owner.getByText('Blue Lagoon', { exact: true }).waitFor()
+      assert.equal(await owner.getByText('Chutney').count(), 0)
+    },
   )
   assert.deepEqual(errors, [])
 })

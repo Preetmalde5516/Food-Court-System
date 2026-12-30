@@ -3,6 +3,13 @@ import { readFile } from 'node:fs/promises'
 import { spawn } from 'node:child_process'
 import { once } from 'node:events'
 import pg from 'pg'
+import { SignJWT } from 'jose'
+
+export function demoOwnerToken(secret, subject) {
+  return new SignJWT({}).setProtectedHeader({ alg: 'HS256' }).setSubject(subject)
+    .setIssuer('foodcourt').setAudience(['owner-menu', 'owner-orders'])
+    .setIssuedAt().setExpirationTime('1h').sign(secret)
+}
 
 const read = path => readFile(new URL('../../' + path, import.meta.url), 'utf8')
 const admin = {

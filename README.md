@@ -1,6 +1,14 @@
 # Food-Court-System
 
-React customer UI, Node.js APIs and PostgreSQL. Owner login, a live payment gateway and a messaging provider are not connected yet.
+React customer and owner UIs, Node.js APIs and PostgreSQL. An owner identity provider, live payment gateway and messaging provider are not connected yet.
+
+## Owner workspace
+
+Open /owner at the frontend origin. The [owner workspace](frontend/src/owner/) includes a kitchen board that refreshes every eight seconds, paged history, and a menu editor for prices, availability, descriptions and categories. Use the full pickup reference to verify handover. Choose Mark ready to queue a customer alert.
+
+In the disposable demo below, use two tabs: / for ordering and /owner for the kitchen. The demo runner automatically simulates successful payments for its test stalls. Choose Chula Dosa or Mocktail Bar to act as that owner. These shortcuts exist only in the loopback demo, not in the normal dev server or production build.
+
+Outside demo mode, enter a short-lived signed owner JWT with both owner-menu and owner-orders in the audience array (see Menu API). It stays in memory and is cleared on sign-out or reload. Sign-out does not revoke a separately held JWT. Never enter a signing key. Serve the frontend with an SPA fallback for /owner and route /api to the backend.
 
 ## Customer frontend
 
