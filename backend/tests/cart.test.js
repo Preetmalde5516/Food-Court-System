@@ -7,6 +7,7 @@ import { once } from 'node:events'
 import pg from 'pg'
 import { SignJWT } from 'jose'
 import { deliverNext } from '../src/notifications/worker.js'
+import { paymentTarget } from '../src/payments/service.js'
 
 const read = path => readFile(new URL('../../' + path, import.meta.url), 'utf8')
 const admin = {
@@ -18,6 +19,10 @@ test('food court API against disposable PostgreSQL', async t => {
   const id = randomBytes(10).toString('hex')
   const database = 'cart_test_' + id
   const role = 'cart_guest_' + id
+  const paymentRole = 'payment_api_' + id
+  const paymentPassword = randomBytes(24).toString('hex')
+  const paymentSecret = randomBytes(32)
+  const paymentDb = new pg.Pool({ ...admin, database, user: paymentRole, password: paymentPassword })
   const workerRole = 'pickup_worker_' + id
   const workerPassword = randomBytes(24).toString('hex')
   const worker = new pg.Pool({ ...admin, database, user: workerRole, password: workerPassword })
@@ -33,11 +38,13 @@ test('food court API against disposable PostgreSQL', async t => {
     try {
       if (child?.exitCode === null) child.kill()
       await worker.end()
+      await paymentDb.end()
       await db?.end()
       await root.query('DROP DATABASE ' + database + ' WITH (FORCE)')
       await root.query('DROP ROLE IF EXISTS ' + role)
       await root.query('DROP ROLE IF EXISTS ' + ownerRole)
       await root.query('DROP ROLE IF EXISTS ' + workerRole)
+      await root.query('DROP ROLE IF EXISTS ' + paymentRole)
     } finally {
       await root.end()
     }
@@ -45,15 +52,17 @@ test('food court API against disposable PostgreSQL', async t => {
   await root.query("CREATE ROLE " + role + " LOGIN PASSWORD '" + password + "'")
   await root.query("CREATE ROLE " + ownerRole + " LOGIN PASSWORD '" + ownerPassword + "'")
   await root.query("CREATE ROLE " + workerRole + " LOGIN PASSWORD '" + workerPassword + "'")
+  await root.query("CREATE ROLE " + paymentRole + " LOGIN PASSWORD '" + paymentPassword + "'")
   db = new pg.Client({ ...admin, database })
   await db.connect()
-  for (const file of ['001_initial', '002_ordering', '003_cart', '004_menu', '005_notifications', '006_orders']) {
+  for (const file of ['001_initial', '002_ordering', '003_cart', '004_menu', '005_notifications', '006_orders', '007_payments']) {
     await db.query(await read('database/migrations/' + file + '.sql'))
   }
   await db.query((await read('database/guest-grants.sql')).replaceAll(':"guest_api"', role))
   await db.query((await read('database/menu-grants.sql')).replaceAll(':"owner_api"', ownerRole))
   await db.query((await read('database/order-grants.sql')).replaceAll(':"owner_api"', ownerRole))
   await db.query((await read('database/worker-grants.sql')).replaceAll(':"worker_api"', workerRole))
+  await db.query((await read('database/payment-grants.sql')).replaceAll(':"payment_api"', paymentRole))
   await db.query('SET search_path = foodcourt,pg_catalog')
   const insert = async (sql, ...params) => (await db.query(sql + ' RETURNING id', params)).rows[0].id
   const court = await insert("INSERT INTO courts(name) VALUES ('Test')")
@@ -68,6 +77,8 @@ test('food court API against disposable PostgreSQL', async t => {
   child = spawn(process.execPath, ['src/server.js'], {
     env: { ...process.env, PORT: '0', NODE_ENV: 'test',
       OWNER_JWT_SECRET: secret.toString('hex'),
+      PAYMENT_JWT_SECRET: paymentSecret.toString('hex'),
+      PAYMENT_DATABASE_URL: 'postgresql://' + paymentRole + ':' + paymentPassword + '@127.0.0.1:55432/' + database,
       OWNER_DATABASE_URL: 'postgresql://' + ownerRole + ':' + ownerPassword + '@127.0.0.1:55432/' + database,
       DATABASE_URL: 'postgresql://' + role + ':' + password + '@127.0.0.1:55432/' + database },
     windowsHide: true, stdio: ['ignore','pipe','inherit']
@@ -170,24 +181,57 @@ test('food court API against disposable PostgreSQL', async t => {
     await request('GET','orders/invalid',one,undefined,400)
     await request('POST',detail,one,undefined,405)
   })
+  const first = a.orders.find(o => o.stall_id === dosa.stall_id)
+  const second = a.orders.find(o => o.stall_id === drink.stall_id)
+  const event = (o,merchant,status) => ({ attempt_id:o.attempt_id,provider:'test',merchant_ref:merchant,
+    amount_minor:o.total_minor,currency:'INR',provider_ref:randomUUID(),status })
+  const callback = async (data, status = 200, key = paymentSecret) => {
+    const jwt = await new SignJWT(data).setProtectedHeader({alg:'HS256'}).setIssuedAt()
+      .setIssuer('foodcourt-payment-adapter').setAudience('payment-result').setExpirationTime('2m').sign(key)
+    return request('POST','payments/result','',undefined,status,{authorization:'Bearer '+jwt})
+  }
+  let retry
+  await t.test('signed results, scoped attempt history and concurrent retries', async () => {
+    const path = 'payments/'+second.attempt_id
+    const target = await paymentTarget(paymentDb,second.attempt_id)
+    assert.equal(target.merchant_ref,'Mocktail Bar')
+    assert.equal(target.idempotencyKey,second.attempt_id)
+    assert.equal((await request('GET','payments',one)).payments.length,2)
+    assert.deepEqual((await request('GET','payments',two)).payments,[])
+    await request('GET',path,two,undefined,404)
+    await request('POST',path+'/retry',one,undefined,409)
+    const failed = event(second,'Mocktail Bar','failed')
+    await request('POST','payments/result',one,failed,401)
+    await callback(failed,401,secret)
+    await callback({...failed,amount_minor:'1'},409)
+    await callback({...failed,merchant_ref:'Chula Dosa'},409)
+    assert.equal((await callback(failed)).result,'recorded')
+    assert.equal((await callback(failed)).result,'duplicate')
+    await callback({...failed,status:'paid'},409)
+    assert.equal((await request('GET',path,one)).can_retry,true)
+    await request('POST',path+'/retry',two,undefined,404)
+    const repeat = () => request('POST',path+'/retry',one)
+    const [next,duplicate] = await Promise.all([repeat(),repeat()])
+    assert.deepEqual(next,duplicate)
+    assert.equal(next.retry_of,second.attempt_id)
+    assert.equal(next.amount_minor,'16000')
+    assert.equal(next.status,'pending')
+    assert.ok(!('merchant_ref' in next))
+    assert.equal((await request('GET','payments',one)).payments.length,3)
+    retry = next
+  })
   await t.test('independent ready alerts, private inbox and leased delivery', async () => {
     const kitchen = async name => asOwner(await sign(name,'5m',secret,'owner-orders'))
     const chef = await kitchen('Chula Dosa')
     const bar = await kitchen('Mocktail Bar')
-    const first = a.orders.find(o => o.stall_id === dosa.stall_id)
-    const second = a.orders.find(o => o.stall_id === drink.stall_id)
     const order = 'orders/' + first.order_id + '/'
     const readPath = 'notifications/' + first.order_id + '/read'
     const inbox = cookie => request('GET','notifications',cookie)
-    const paid = async (o,merchant) => {
-      const { rows } = await db.query(
-        "SELECT ordering.record_result($1,'test',$2,$3,'INR',$4,'paid') AS ok",
-        [o.attempt_id,merchant,o.total_minor,randomUUID()])
-      assert.equal(rows[0].ok,true)
-    }
     await ownerA('GET','orders',undefined,401)
     await chef('POST',order+'preparing',undefined,409)
-    await paid(first,'Chula Dosa')
+    const success = event(first,'Chula Dosa','paid')
+    assert.equal((await callback(success)).result,'recorded')
+    await request('POST','payments/'+first.attempt_id+'/retry',one,undefined,409)
     const partial = await request('GET',receiptPath,one)
     assert.equal(partial.paid_minor,'25000')
     assert.equal(partial.outstanding_minor,'16000')
@@ -242,7 +286,8 @@ test('food court API against disposable PostgreSQL', async t => {
     assert.deepEqual((await chef('GET','orders?stage=all&stall_id='+drink.stall_id)).orders,[])
     await chef('POST',order+'preparing',undefined,409)
     assert.equal((await request('GET','orders/'+first.order_id,one)).stage,'collected')
-    await paid(second,'Mocktail Bar')
+    assert.equal((await callback(success)).result,'duplicate')
+    await callback(event({...second,attempt_id:retry.attempt_id},'Mocktail Bar','paid'))
     const other = 'orders/'+second.order_id+'/'
     await bar('POST',other+'preparing')
     await bar('POST',other+'ready')

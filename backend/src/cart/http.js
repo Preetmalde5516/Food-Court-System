@@ -5,6 +5,7 @@ import { validId, RequestError, jsonBody } from '../http.js'
 import { guestMenu, ownerMenu } from '../menu/http.js'
 import { guestNotifications } from '../notifications/http.js'
 import { guestOrders, ownerOrders } from '../orders/http.js'
+import { guestPayments, paymentResult } from '../payments/http.js'
 
 function validateLine({ quantity, price_minor, currency }) {
   const validMoney = typeof price_minor === 'string' || Number.isSafeInteger(price_minor)
@@ -15,13 +16,14 @@ function validateLine({ quantity, price_minor, currency }) {
   }
 }
 
-async function route(pool, req, res, secure, owner) {
+async function route(pool, req, res, secure, owner, adapter) {
   const path = req.url.split('?')[0]
   const method = req.method
   if (req.headers['sec-fetch-site'] === 'cross-site' ||
       (req.headers.origin && req.headers.origin !== (secure ? 'https://' : 'http://') + req.headers.host)) {
     throw new RequestError(403, 'Same-origin requests only')
   }
+  if (path === '/api/payments/result') return paymentResult(adapter, req)
   if (path === '/api/owner/orders' || path.startsWith('/api/owner/orders/')) return ownerOrders(owner, req, path)
   if (path.startsWith('/api/owner/')) return ownerMenu(owner, req, res, path)
   if (method === 'POST' && path === '/api/visits') {
@@ -40,6 +42,9 @@ async function route(pool, req, res, secure, owner) {
 
   const token = req.headers.cookie?.match(/(?:^|;\s*)fc_visit=([^;]+)/)?.[1]
   if (!validId(token)) throw new RequestError(401, 'Start a visit first')
+  if (path === '/api/payments' || path.startsWith('/api/payments/')) {
+    return withVisit(pool, token, db => guestPayments(db, token, method, path))
+  }
   if (path === '/api/orders' || path.startsWith('/api/orders/') || path.startsWith('/api/checkouts/')) {
     return withVisit(pool, token, db => guestOrders(db, token, method, path))
   }
@@ -84,12 +89,12 @@ function publicError(error, req) {
   return [500, 'Cart service unavailable']
 }
 
-export function createCartServer(pool, { secure = true, owner } = {}) {
+export function createCartServer(pool, { secure = true, owner, adapter } = {}) {
   return createServer(async (req, res) => {
     res.setHeader('Content-Type', 'application/json; charset=utf-8')
     res.setHeader('Cache-Control', 'no-store')
     try {
-      res.end(JSON.stringify(await route(pool, req, res, secure, owner)))
+      res.end(JSON.stringify(await route(pool, req, res, secure, owner, adapter)))
     } catch (error) {
       const [status, message] = publicError(error, req)
       res.statusCode = status

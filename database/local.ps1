@@ -45,7 +45,7 @@ try {
             if ($migration -notmatch 'COMMIT;\s*$') { throw 'Expected transactional migration' }
             ($migration -replace 'COMMIT;\s*$', 'ROLLBACK;') | & $psql @test
             if ($LASTEXITCODE) { throw 'Migration rehearsal failed' }
-            foreach ($file in 'tests/rollback.sql','migrations/002_ordering.sql','migrations/003_cart.sql','migrations/004_menu.sql','migrations/005_notifications.sql','migrations/006_orders.sql','tests/checkout.sql','tests/ordering.sql') {
+            foreach ($file in 'tests/rollback.sql','migrations/002_ordering.sql','migrations/003_cart.sql','migrations/004_menu.sql','migrations/005_notifications.sql','migrations/006_orders.sql','migrations/007_payments.sql','tests/checkout.sql','tests/ordering.sql') {
                 Invoke-DatabaseTool 'psql.exe' ($test + @('-f',"$PSScriptRoot/$file"))
             }
         } finally {
@@ -76,6 +76,9 @@ try {
         $orders = & $psql @connection -Atc "SELECT to_regprocedure('ordering.visit_orders(uuid,uuid,uuid)') IS NOT NULL"
         if ($LASTEXITCODE) { throw 'Order migration check failed' }
         if ($orders -eq 'f') { Invoke-DatabaseTool 'psql.exe' ($connection + @('-f',"$PSScriptRoot/migrations/006_orders.sql")) }
+        $payments = & $psql @connection -Atc "SELECT to_regprocedure('ordering.visit_payments(uuid,uuid)') IS NOT NULL"
+        if ($LASTEXITCODE) { throw 'Payment migration check failed' }
+        if ($payments -eq 'f') { Invoke-DatabaseTool 'psql.exe' ($connection + @('-f',"$PSScriptRoot/migrations/007_payments.sql")) }
     }
     if ($Action -eq 'test') { Invoke-DatabaseTool 'psql.exe' ($connection + @('-f',"$PSScriptRoot/tests/checkout.sql")) }
     if ($Action -eq 'shell') { & $psql @connection }

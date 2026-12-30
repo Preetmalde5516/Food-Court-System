@@ -79,6 +79,24 @@ GET /api/owner/menu returns the signed-in owner's stalls, including empty or clo
 
 Only name and price_minor are required for a new item. Prices use integral minor units; a new category label on an item is registered for that stall. Out-of-scope stalls and items return 404. Price and availability changes affect future checkout validation, not prior receipts.
 
+## Payments
+
+After [007](database/migrations/007_payments.sql), reapply guest grants as below. GET /api/payments lists this visit's attempts, including failures. GET /api/payments/:attemptId returns one. POST /api/payments/:attemptId/retry creates a pending attempt only for a verified failure. Repeating the same request returns the same successor. A timeout or pending payment is not a failure. No route charges a card or contacts a gateway.
+
+For the optional trusted adapter, create a separate login from the local SQL shell:
+
+~~~sql
+CREATE ROLE foodcourt_payment LOGIN;
+\password foodcourt_payment
+\set payment_api foodcourt_payment
+\i database/payment-grants.sql
+~~~
+
+Set PAYMENT_DATABASE_URL for that login and PAYMENT_JWT_SECRET to an independent random 32-byte hex key. Without these settings result ingestion is disabled. After checkout commits, the [internal adapter helper](backend/src/payments/service.js) paymentTarget returns a pending attempt's authoritative merchant, provider, amount and currency. Use the attempt UUID as the gateway idempotency key. The real provider integration must verify the gateway signature and final settlement outcome before signing any result.
+
+POST /api/payments/result takes a signed Bearer JWT, not a browser status or raw provider webhook. Use HS256, issuer foodcourt-payment-adapter, audience payment-result, iat, exp and maximum age five minutes. Signed fields: attempt_id, provider, merchant_ref, amount_minor (positive decimal string), currency, provider_ref and status (paid or failed). Exact replays return duplicate; mismatches return 409. Never share the signing key with guests or owners. The [HTTP tests](backend/tests/cart.test.js) simulate the adapter with temporary credentials.
+
+
 ## Orders and receipts
 
 The [orders service](backend/src/orders/service.js) uses [migration 006](database/migrations/006_orders.sql). Before starting this version, run the local migrate action below and reapply guest and order grants as shown under Pickup notifications. This also updates the receipt returned by cart checkout. The API does not initiate or confirm charges.
@@ -136,18 +154,18 @@ PostgreSQL 17.12, plain SQL migrations and PowerShell. There is no ORM. [003](da
 .\database\local.ps1 migrate
 ~~~
 
-The original test command runs [checkout.sql](database/tests/checkout.sql) in a rolled-back transaction. The verify command runs it on 001, seeds [legacy records](database/tests/legacy.sql), rehearses [002](database/migrations/002_ordering.sql) with ROLLBACK instead of COMMIT, [checks rollback](database/tests/rollback.sql), applies 002 through 006, then runs the original and [multi-stall tests](database/tests/ordering.sql). It needs local database and role creation privileges. Test roles are transaction-scoped and the scratch database is dropped in a finally block. No payment or messaging network calls are made.
+The original test command runs [checkout.sql](database/tests/checkout.sql) in a rolled-back transaction. The verify command runs it on 001, seeds [legacy records](database/tests/legacy.sql), rehearses [002](database/migrations/002_ordering.sql) with ROLLBACK instead of COMMIT, [checks rollback](database/tests/rollback.sql), applies 002 through 007, then runs the original and [multi-stall tests](database/tests/ordering.sql). It needs local database and role creation privileges. Test roles are transaction-scoped and the scratch database is dropped in a finally block. No payment or messaging network calls are made.
 
-002 through 006 are individually transactional. With ON_ERROR_STOP a failing noninteractive migration disconnects and rolls back; in an open SQL session run ROLLBACK; before retrying. After commit, keep purchase data: stop new ordering writes, retain the applied migrations, and apply a reviewed corrective migration rather than dropping tables or rerunning 001. For example, from the project root after preparing 007:
+002 through 007 are individually transactional. With ON_ERROR_STOP a failing noninteractive migration disconnects and rolls back; in an open SQL session run ROLLBACK; before retrying. After commit, keep purchase data: stop new ordering writes, retain the applied migrations, and apply a reviewed corrective migration rather than dropping tables or rerunning 001. For example, from the project root after preparing 008:
 
 ~~~powershell
 .\database\local.ps1 shell
 # At the psql prompt:
 \set ON_ERROR_STOP on
-\i database/migrations/007_correction.sql
+\i database/migrations/008_correction.sql
 ~~~
 
-007 is an example filename, not a pending migration. Rehearse corrections on a disposable copy first. The migrate action recognizes 002 by its ordering schema, 003 by cart_details, 004 by menu_stalls, 005 by inbox and 006 by visit_orders.
+008 is an example filename, not a pending migration. Rehearse corrections on a disposable copy first. The migrate action recognizes 002 by its ordering schema, 003 by cart_details, 004 by menu_stalls, 005 by inbox, 006 by visit_orders and 007 by visit_payments.
 
 ## Application boundaries
 

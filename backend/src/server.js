@@ -25,7 +25,25 @@ if (process.env.OWNER_DATABASE_URL || process.env.OWNER_JWT_SECRET) {
   if (!role.enabled || role.privileged) throw new Error('Use a separate restricted owner menu role')
   owner = { pool: menuPool, verify }
 }
-const server = createCartServer(pool, { secure: process.env.NODE_ENV === 'production', owner })
+let adapter
+const { PAYMENT_DATABASE_URL, PAYMENT_JWT_SECRET } = process.env
+if (PAYMENT_DATABASE_URL || PAYMENT_JWT_SECRET) {
+  if (!PAYMENT_DATABASE_URL || !/^[a-f0-9]{64}$/i.test(PAYMENT_JWT_SECRET ?? '') ||
+      PAYMENT_JWT_SECRET.toLowerCase() === process.env.OWNER_JWT_SECRET?.toLowerCase()) {
+    throw new Error('Set PAYMENT_DATABASE_URL and an independent 32-byte hex PAYMENT_JWT_SECRET')
+  }
+  const payments = new pg.Pool({ connectionString: PAYMENT_DATABASE_URL, connectionTimeoutMillis: 5000 })
+  payments.on('error', error => console.error('Payment database connection error:', error.code))
+  const { rows: [role] } = await payments.query(`
+    SELECT has_function_privilege('ordering.confirm_payment(uuid,text,text,bigint,text,text,text)','EXECUTE') AS enabled,
+           has_schema_privilege('foodcourt','USAGE') OR
+           has_function_privilege('ordering.begin_visit(uuid,text,text)','EXECUTE') OR
+           has_function_privilege('ordering.owner_orders()','EXECUTE') AS privileged
+  `)
+  if (!role.enabled || role.privileged) throw new Error('Use a separate restricted payment role')
+  adapter = { pool: payments, key: Buffer.from(PAYMENT_JWT_SECRET,'hex') }
+}
+const server = createCartServer(pool, { secure: process.env.NODE_ENV === 'production', owner, adapter })
 server.listen(Number(process.env.PORT ?? 3000), '127.0.0.1', () => {
   console.log('Food court API listening on 127.0.0.1:' + server.address().port)
 })
@@ -33,5 +51,6 @@ for (const signal of ['SIGINT', 'SIGTERM']) {
   process.once(signal, () => server.close(() => {
     pool.end()
     owner?.pool.end()
+    adapter?.pool.end()
   }))
 }
