@@ -1,6 +1,6 @@
 # Food-Court-System
 
-Node.js guest cart and owner menu APIs and PostgreSQL database. No frontend, owner login, payment gateway or messaging provider is connected yet.
+Node.js guest cart, menu and pickup notification APIs and PostgreSQL database. No frontend, owner login, payment gateway or messaging provider is connected yet.
 
 ## Guest cart backend
 
@@ -79,6 +79,36 @@ GET /api/owner/menu returns the signed-in owner's stalls, including empty or clo
 
 Only name and price_minor are required for a new item. Prices use integral minor units; a new category label on an item is registered for that stall. Out-of-scope stalls and items return 404. Price and availability changes affect future checkout validation, not prior receipts.
 
+## Pickup notifications
+
+After [005](database/migrations/005_notifications.sql), reapply the guest grants and add order permissions to the backend owner login in the local SQL shell. The separate worker role is only needed when connecting a delivery adapter:
+
+~~~sql
+\set guest_api foodcourt_cart
+\i database/guest-grants.sql
+\set owner_api foodcourt_menu
+\i database/order-grants.sql
+CREATE ROLE foodcourt_worker LOGIN;
+\password foodcourt_worker
+\set worker_api foodcourt_worker
+\i database/worker-grants.sql
+~~~
+
+The [pickup routes](backend/src/notifications/http.js) use the same verified subject and signing settings as the menu API, but require the owner-orders audience. A menu-only token cannot change orders. Do not issue order access to unauthenticated clients.
+
+| Request | Behavior |
+|---|---|
+| GET /api/owner/orders | Active paid, preparing and ready tickets for the authenticated owner's stalls. No customer contact details. |
+| POST /api/owner/orders/:orderId/preparing | Start a paid ticket. |
+| POST /api/owner/orders/:orderId/ready | Mark a preparing ticket ready and enqueue its alert atomically. Repeating the current stage succeeds without a second alert. |
+| POST /api/owner/orders/:orderId/collected | Record pickup. Unclaimed jobs for collected tickets are skipped. |
+| GET /api/notifications | Poll with the visit cookie for unread count and notifications, newest first. The pickup_reference is the order UUID. |
+| POST /api/notifications/:pickupReference/read | Acknowledge one alert with the same visit cookie. Repeated requests return the original read time. |
+
+POST actions need no body. Wrong stall or visit returns 404, invalid progress returns 409. The inbox is available immediately regardless of phone delivery; reading it does not update sent_at.
+
+The [worker](backend/src/notifications/worker.js) exports deliverNext(pool, send). Call it from a separate process using the restricted worker pool in autocommit mode. It handles one job per call; back off when idle. No transport or background process is enabled by default. The adapter receives { to, message, idempotencyKey, signal }, must honor the 30-second timeout and return a nonempty provider reference on acceptance. Never log the phone or message. The database grants a 60-second lease and retries failures after 30, 60, 120 and 240 seconds, up to five claims including crashed workers. Inspect foodcourt.pickup_jobs for failed jobs. Provider acceptance is not handset delivery. A crash after acceptance can cause a retry, so the adapter must reuse the order UUID for provider-side deduplication.
+
 ## Upgrade and recovery
 
 PostgreSQL 17.12, plain SQL migrations and PowerShell. There is no ORM. [003](database/migrations/003_cart.sql) adds cart session locking, detailed lines and clearing for the [cart service](backend/src/cart/service.js).
@@ -90,18 +120,18 @@ PostgreSQL 17.12, plain SQL migrations and PowerShell. There is no ORM. [003](da
 .\database\local.ps1 migrate
 ~~~
 
-The original test command runs [checkout.sql](database/tests/checkout.sql) in a rolled-back transaction. The verify command runs it on 001, seeds [legacy records](database/tests/legacy.sql), rehearses [002](database/migrations/002_ordering.sql) with ROLLBACK instead of COMMIT, [checks rollback](database/tests/rollback.sql), applies 002 through 004, then runs the original and [multi-stall tests](database/tests/ordering.sql). It needs local database and role creation privileges. Test roles are transaction-scoped and the scratch database is dropped in a finally block. No payment or messaging network calls are made.
+The original test command runs [checkout.sql](database/tests/checkout.sql) in a rolled-back transaction. The verify command runs it on 001, seeds [legacy records](database/tests/legacy.sql), rehearses [002](database/migrations/002_ordering.sql) with ROLLBACK instead of COMMIT, [checks rollback](database/tests/rollback.sql), applies 002 through 005, then runs the original and [multi-stall tests](database/tests/ordering.sql). It needs local database and role creation privileges. Test roles are transaction-scoped and the scratch database is dropped in a finally block. No payment or messaging network calls are made.
 
-002 through 004 are individually transactional. With ON_ERROR_STOP a failing noninteractive migration disconnects and rolls back; in an open SQL session run ROLLBACK; before retrying. After commit, keep purchase data: stop new ordering writes, retain the applied migrations, and apply a reviewed corrective migration rather than dropping tables or rerunning 001. For example, from the project root after preparing 005:
+002 through 005 are individually transactional. With ON_ERROR_STOP a failing noninteractive migration disconnects and rolls back; in an open SQL session run ROLLBACK; before retrying. After commit, keep purchase data: stop new ordering writes, retain the applied migrations, and apply a reviewed corrective migration rather than dropping tables or rerunning 001. For example, from the project root after preparing 006:
 
 ~~~powershell
 .\database\local.ps1 shell
 # At the psql prompt:
 \set ON_ERROR_STOP on
-\i database/migrations/005_correction.sql
+\i database/migrations/006_correction.sql
 ~~~
 
-005 is an example filename, not a pending migration. Rehearse corrections on a disposable copy first. The migrate action recognizes 002 by its ordering schema, 003 by cart_details and 004 by menu_stalls.
+006 is an example filename, not a pending migration. Rehearse corrections on a disposable copy first. The migrate action recognizes 002 by its ordering schema, 003 by cart_details, 004 by menu_stalls and 005 by inbox.
 
 ## Application boundaries
 
@@ -118,7 +148,7 @@ The original test command runs [checkout.sql](database/tests/checkout.sql) in a 
 | visits → cart_lines → menu_items | ordering.menu lists open stalls' available items. set_line takes quantity, confirmed minor-unit price and currency; zero quantity removes a line. Cross-court lines are rejected. |
 | visits → checkouts → stall_orders → order_items | ordering.submit locks the visit, checks current prices, currency, availability and active merchants, snapshots lines, creates attempts and clears the cart atomically. Reuse the same submission UUID on retry. A price change requires review and set_line again. history returns tickets and receipt lines for that visit only. |
 | stall_orders → payment_accounts / payments | Each order fixes one merchant and currency. Rotate accounts by deactivating and inserting, never repointing. Amounts are integer minor units (INR by default); each stall subtotal must be positive. Payment attempts reference their predecessor on retry. |
-| stall_orders → ready_notifications | One queue row per order. pickup_jobs supplies the stall name, order UUID as pickup reference, visit phone, delivery state, attempt count and message reference. Restrict this view to the future worker. |
+| stall_orders → ready_notifications | One queue row per order. pickup_jobs supplies the stall name, order UUID as pickup reference, visit phone, delivery state, attempt count and message reference. The worker uses restricted functions, not direct view access. |
 
 ### Access and integrations still required
 
@@ -127,4 +157,4 @@ Use [grants.sql](database/grants.sql) with psql variables guest_api, owner_api a
 - Owner backend: verify login first. In one transaction use parameterized SELECT set_config('foodcourt.subject', $1, true) with the verified subject, then call ordering.my_stalls, owner_menu, categories, save_category, save_item, owner_orders or advance. Never accept a subject from request data. The setting is a server assertion, not authentication; anyone with that SQL login can set it. Owner results omit phone numbers and private visit IDs.
 - Payment backend: after commit read ordering.payment_target and use the attempt UUID for gateway idempotency. Verify the provider signature and final result externally before calling record_result with the matching attempt, provider, merchant, amount, currency, reference and paid/failed result. A timeout is not a failure. Only a confirmed failure permits ordering.retry; never retry an ambiguous charge. No gateway credentials belong in these tables.
 - ticket_summary derives paid from a successful payment while the order is pending. The owner advances paid → preparing → ready → collected. The existing mark_ready function writes Ready and its job together. Legacy checkouts have a null request key and retain the original payment path; 002 does not reinterpret old payment outcomes.
-- A future worker must claim jobs, deduplicate by pickup reference, send via the selected channel and record attempts, sent_at and provider_message_ref. Decide login provider, payment gateway, messaging channel, contact retention and session lifetime before launch.
+- A future provider adapter must deduplicate by pickup reference and return its message reference. Decide login provider, payment gateway, messaging channel, contact retention and session lifetime before launch.

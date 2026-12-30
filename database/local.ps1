@@ -45,7 +45,7 @@ try {
             if ($migration -notmatch 'COMMIT;\s*$') { throw 'Expected transactional migration' }
             ($migration -replace 'COMMIT;\s*$', 'ROLLBACK;') | & $psql @test
             if ($LASTEXITCODE) { throw 'Migration rehearsal failed' }
-            foreach ($file in 'tests/rollback.sql','migrations/002_ordering.sql','migrations/003_cart.sql','migrations/004_menu.sql','tests/checkout.sql','tests/ordering.sql') {
+            foreach ($file in 'tests/rollback.sql','migrations/002_ordering.sql','migrations/003_cart.sql','migrations/004_menu.sql','migrations/005_notifications.sql','tests/checkout.sql','tests/ordering.sql') {
                 Invoke-DatabaseTool 'psql.exe' ($test + @('-f',"$PSScriptRoot/$file"))
             }
         } finally {
@@ -70,6 +70,9 @@ try {
         $menu = & $psql @connection -Atc "SELECT to_regprocedure('ordering.menu_stalls()') IS NOT NULL"
         if ($LASTEXITCODE) { throw 'Menu migration check failed' }
         if ($menu -eq 'f') { Invoke-DatabaseTool 'psql.exe' ($connection + @('-f',"$PSScriptRoot/migrations/004_menu.sql")) }
+        $notifications = & $psql @connection -Atc "SELECT to_regprocedure('ordering.inbox(uuid)') IS NOT NULL"
+        if ($LASTEXITCODE) { throw 'Notification migration check failed' }
+        if ($notifications -eq 'f') { Invoke-DatabaseTool 'psql.exe' ($connection + @('-f',"$PSScriptRoot/migrations/005_notifications.sql")) }
     }
     if ($Action -eq 'test') { Invoke-DatabaseTool 'psql.exe' ($connection + @('-f',"$PSScriptRoot/tests/checkout.sql")) }
     if ($Action -eq 'shell') { & $psql @connection }

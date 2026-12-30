@@ -6,6 +6,7 @@ import { spawn } from 'node:child_process'
 import { once } from 'node:events'
 import pg from 'pg'
 import { SignJWT } from 'jose'
+import { deliverNext } from '../src/notifications/worker.js'
 
 const read = path => readFile(new URL('../../' + path, import.meta.url), 'utf8')
 const admin = {
@@ -17,6 +18,9 @@ test('guest cart and owner menus against disposable PostgreSQL', async t => {
   const id = randomBytes(10).toString('hex')
   const database = 'cart_test_' + id
   const role = 'cart_guest_' + id
+  const workerRole = 'pickup_worker_' + id
+  const workerPassword = randomBytes(24).toString('hex')
+  const worker = new pg.Pool({ ...admin, database, user: workerRole, password: workerPassword })
   const ownerRole = 'menu_owner_' + id
   const ownerPassword = randomBytes(24).toString('hex')
   const secret = randomBytes(32)
@@ -28,23 +32,28 @@ test('guest cart and owner menus against disposable PostgreSQL', async t => {
   t.after(async () => {
     try {
       if (child?.exitCode === null) child.kill()
+      await worker.end()
       await db?.end()
       await root.query('DROP DATABASE ' + database + ' WITH (FORCE)')
       await root.query('DROP ROLE IF EXISTS ' + role)
       await root.query('DROP ROLE IF EXISTS ' + ownerRole)
+      await root.query('DROP ROLE IF EXISTS ' + workerRole)
     } finally {
       await root.end()
     }
   })
   await root.query("CREATE ROLE " + role + " LOGIN PASSWORD '" + password + "'")
   await root.query("CREATE ROLE " + ownerRole + " LOGIN PASSWORD '" + ownerPassword + "'")
+  await root.query("CREATE ROLE " + workerRole + " LOGIN PASSWORD '" + workerPassword + "'")
   db = new pg.Client({ ...admin, database })
   await db.connect()
-  for (const file of ['001_initial', '002_ordering', '003_cart', '004_menu']) {
+  for (const file of ['001_initial', '002_ordering', '003_cart', '004_menu', '005_notifications']) {
     await db.query(await read('database/migrations/' + file + '.sql'))
   }
   await db.query((await read('database/guest-grants.sql')).replaceAll(':"guest_api"', role))
   await db.query((await read('database/menu-grants.sql')).replaceAll(':"owner_api"', ownerRole))
+  await db.query((await read('database/order-grants.sql')).replaceAll(':"owner_api"', ownerRole))
+  await db.query((await read('database/worker-grants.sql')).replaceAll(':"worker_api"', workerRole))
   await db.query('SET search_path = foodcourt,pg_catalog')
   const insert = async (sql, ...params) => (await db.query(sql + ' RETURNING id', params)).rows[0].id
   const court = await insert("INSERT INTO courts(name) VALUES ('Test')")
@@ -86,9 +95,9 @@ test('guest cart and owner menus against disposable PostgreSQL', async t => {
   const two = await request('POST','visits','',form,201)
   assert.notEqual(one,two)
   const [dosa, drink] = await request('GET','menu',one)
-  const sign = (subject, expiry = '5m', key = secret) => new SignJWT({})
+  const sign = (subject, expiry = '5m', key = secret, audience = 'owner-menu') => new SignJWT({})
     .setProtectedHeader({ alg: 'HS256' }).setSubject(subject).setIssuedAt()
-    .setIssuer('foodcourt').setAudience('owner-menu').setExpirationTime(expiry).sign(key)
+    .setIssuer('foodcourt').setAudience(audience).setExpirationTime(expiry).sign(key)
   const asOwner = token => (method, path, body, status = 200) =>
     request(method, 'owner/' + path, '', body, status, { authorization: 'Bearer ' + token })
   const ownerA = asOwner(await sign('Chula Dosa'))
@@ -146,6 +155,76 @@ test('guest cart and owner menus against disposable PostgreSQL', async t => {
   assert.deepEqual(a.orders.map(o => o.items[0].unit_price_minor).sort(),['16000','25000'])
   assert.equal(a.total_minor,'41000')
   assert.equal((await db.query('SELECT count(*) FROM payments')).rows[0].count,'2')
+  await t.test('independent ready alerts, private inbox and leased delivery', async () => {
+    const kitchen = async name => asOwner(await sign(name,'5m',secret,'owner-orders'))
+    const chef = await kitchen('Chula Dosa')
+    const bar = await kitchen('Mocktail Bar')
+    const first = a.orders.find(o => o.stall_id === dosa.stall_id)
+    const second = a.orders.find(o => o.stall_id === drink.stall_id)
+    const order = 'orders/' + first.order_id + '/'
+    const readPath = 'notifications/' + first.order_id + '/read'
+    const inbox = cookie => request('GET','notifications',cookie)
+    const paid = async (o,merchant) => {
+      const { rows } = await db.query(
+        "SELECT ordering.record_result($1,'test',$2,$3,'INR',$4,'paid') AS ok",
+        [o.attempt_id,merchant,o.total_minor,randomUUID()])
+      assert.equal(rows[0].ok,true)
+    }
+    await ownerA('GET','orders',undefined,401)
+    await chef('POST',order+'preparing',undefined,409)
+    await paid(first,'Chula Dosa')
+    assert.equal((await chef('GET','orders')).orders.length,1)
+    assert.deepEqual((await bar('GET','orders')).orders,[])
+    await chef('POST',order+'preparing')
+    await bar('POST',order+'ready',undefined,404)
+    assert.equal((await inbox(one)).unread,0)
+    const [ready, concurrent] = await Promise.all([chef('POST',order+'ready'),chef('POST',order+'ready')])
+    assert.deepEqual(concurrent,ready)
+    assert.deepEqual(await chef('POST',order+'ready'),ready)
+    const feed = await inbox(one)
+    assert.equal(feed.unread,1)
+    assert.equal(feed.notifications[0].pickup_reference,first.order_id)
+    assert.match(feed.notifications[0].message,/Chula Dosa/)
+    assert.ok(!JSON.stringify(feed).includes(form.phone))
+    assert.deepEqual((await inbox(two)).notifications,[])
+    await request('POST',readPath,two,undefined,404)
+    const seen = await request('POST',readPath,one)
+    assert.deepEqual(await request('POST',readPath,one),seen)
+    assert.equal((await inbox(one)).unread,0)
+    await assert.rejects(worker.query('SELECT * FROM foodcourt.visits'),{code:'42501'})
+    const due = () => db.query("UPDATE ready_notifications SET next_attempt_at=now() WHERE sent_at IS NULL")
+    const calls = []
+    const send = async payload => { calls.push(payload); return 'mock-message' }
+    assert.equal(await deliverNext(worker,async () => { throw new Error('offline') }),'retry')
+    assert.equal(await deliverNext(worker,send),'idle')
+    await due()
+    const results = await Promise.all([deliverNext(worker,send),deliverNext(worker,send)])
+    assert.deepEqual(results.sort(),['idle','sent'])
+    assert.equal(calls.length,1)
+    assert.equal(calls[0].to,form.phone)
+    assert.equal(calls[0].message,feed.notifications[0].message)
+    assert.equal(calls[0].idempotencyKey,first.order_id)
+    assert.deepEqual((await db.query('SELECT attempts,provider_message_ref,delivery_state FROM pickup_jobs')).rows,
+      [{attempts:2,provider_message_ref:'mock-message',delivery_state:'sent'}])
+    await chef('POST',order+'collected')
+    await paid(second,'Mocktail Bar')
+    const other = 'orders/'+second.order_id+'/'
+    await bar('POST',other+'preparing')
+    await bar('POST',other+'ready')
+    const next = await inbox(one)
+    assert.equal(next.notifications.length,2)
+    assert.equal(next.unread,1)
+    assert.match(next.notifications[0].message,/Mocktail Bar/)
+    const { rows: [lost] } = await worker.query('SELECT * FROM ordering.claim_pickup()')
+    await due()
+    for (const state of ['retry','retry','retry','failed']) {
+      assert.equal(await deliverNext(worker,async () => null),state)
+      await due()
+    }
+    assert.equal(await deliverNext(worker,send),'idle')
+    assert.equal((await worker.query("SELECT ordering.finish_pickup($1,$2,'late') AS ok",
+      [second.order_id,lost.lease_id])).rows[0].ok,false)
+  })
   assert.equal((await request('GET','cart',one)).total_minor,'0')
   await submit(one,randomUUID(),409)
   await ownerA('PATCH',items+'/'+dosa.item_id,{price_minor:26000})
@@ -159,5 +238,6 @@ test('guest cart and owner menus against disposable PostgreSQL', async t => {
   await request('PUT',path(drink),two,line(drink))
   assert.equal((await request('DELETE','cart',two)).total_minor,'0')
   await db.query('UPDATE visits SET expires_at=now()')
+  await request('GET','notifications',one,undefined,401)
   await request('GET','cart',two,undefined,401)
 })

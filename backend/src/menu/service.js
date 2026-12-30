@@ -1,23 +1,18 @@
 import { RequestError } from '../http.js'
+import { ownerTransaction } from '../auth/owner.js'
 
 export async function withOwner(pool, subject, operation) {
-  const db = await pool.connect()
   try {
     // A concurrent edit must not overwrite fields from a stale PATCH snapshot.
-    await db.query('BEGIN ISOLATION LEVEL REPEATABLE READ')
-    await db.query("SELECT set_config('foodcourt.subject',$1,true)", [subject])
-    const { rows: stalls } = await db.query('SELECT * FROM ordering.menu_stalls()')
-    const result = await operation(db, stalls)
-    await db.query('COMMIT')
-    return result
+    return await ownerTransaction(pool, subject, async db => {
+      const { rows } = await db.query('SELECT * FROM ordering.menu_stalls()')
+      return operation(db, rows)
+    }, { repeatable: true })
   } catch (error) {
-    await db.query('ROLLBACK').catch(() => {})
     if (error.code === '23505') throw new RequestError(409, 'Category already exists')
     if (error.code === '23503') throw new RequestError(409, 'Move items out of this category first')
     if (['40001','40P01'].includes(error.code)) throw new RequestError(409, 'Menu changed; refresh and retry')
     throw error
-  } finally {
-    db.release()
   }
 }
 
