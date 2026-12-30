@@ -1,14 +1,9 @@
 import React, { useEffect, useState } from 'react'
-import {
-  Bell,
-  LogOut,
-  ReceiptText,
-  ShoppingBag,
-  ConciergeBell,
-  Utensils,
-  RefreshCw,
-} from 'lucide-react'
-import { api, money } from './api'
+import Header from '../shared/Header'
+import { useAction } from '../shared/useAction'
+import { api } from '../shared/api'
+import { Bell, ReceiptText, ShoppingBag, Utensils } from 'lucide-react'
+import { money } from '../shared/money'
 import Entry from './Entry'
 import Menu from './ordering/Menu'
 import Cart from './ordering/Cart'
@@ -24,9 +19,20 @@ export default function Customer() {
     [cart, setCart] = useState({ stalls: [] }),
     [orders, setOrders] = useState([]),
     [feed, setFeed] = useState({ notifications: [] })
-  const [busy, setBusy] = useState(false),
-    [error, setError] = useState(''),
-    [loading, setLoading] = useState(true)
+  const [loading, setLoading] = useState(true)
+  const { busy, error, setError, run } = useAction(
+    async (e) => {
+      if (e.status === 401) {
+        reset()
+        if (qr)
+          setContext(
+            await api('visits/qr/' + encodeURIComponent(qr)).catch(() => null),
+          )
+      }
+      if (e.status === 409) await refreshMenu().catch(() => {})
+    },
+    () => setLoading(false),
+  )
   function reset() {
     setVisit(null)
     setMenu([])
@@ -36,27 +42,7 @@ export default function Customer() {
     setPage('Menu')
     sessionStorage.removeItem('checkoutKey')
   }
-  async function run(fn) {
-    if (busy) return
-    setBusy(true)
-    setError('')
-    try {
-      await fn()
-    } catch (e) {
-      if (e.status === 401) {
-        reset()
-        if (qr)
-          setContext(
-            await api('visits/qr/' + encodeURIComponent(qr)).catch(() => null),
-          )
-      }
-      setError(e.message)
-      if (e.status === 409) await refreshMenu().catch(() => {})
-    } finally {
-      setBusy(false)
-      setLoading(false)
-    }
-  }
+
   async function refreshMenu() {
     const [items, basket] = await Promise.all([api('menu'), api('cart')])
     setMenu(items)
@@ -148,61 +134,28 @@ export default function Customer() {
   ]
   return (
     <>
-      <header>
-        <div className="wrap bar">
-          <div className="brand">
-            <ConciergeBell />
-            Food Court
-          </div>
-          {visit && (
-            <>
-              <nav>
-                {links.map(([p, Icon, n]) => (
-                  <button
-                    key={p}
-                    disabled={busy}
-                    aria-current={page === p ? 'page' : undefined}
-                    onClick={() => open(p)}
-                  >
-                    <Icon />
-                    {p}
-                    {n > 0 && <b>{n}</b>}
-                  </button>
-                ))}
-              </nav>
-              <button
-                disabled={busy}
-                title="End visit"
-                aria-label="End visit"
-                onClick={() =>
-                  confirm(
-                    'End this visit? You will lose access to your cart and orders on this device.',
-                  ) &&
-                  run(async () => {
-                    await api(current, 'DELETE')
-                    reset()
-                    if (qr)
-                      setContext(
-                        await api('visits/qr/' + encodeURIComponent(qr)),
-                      )
-                  })
-                }
-              >
-                <LogOut />
-              </button>
-            </>
-          )}
-        </div>
-      </header>
-      {error && (
-        <div className="wrap alert" role="alert">
-          {error}
-          <button onClick={() => location.reload()}>
-            <RefreshCw />
-            Reload
-          </button>
-        </div>
-      )}
+      <Header
+        links={visit && links}
+        active={page}
+        onSelect={open}
+        busy={busy}
+        error={error}
+        onDismiss={() => setError('')}
+        exitLabel="End visit"
+        onExit={() => {
+          if (
+            confirm(
+              'End this visit? You will lose access to your cart and orders on this device.',
+            )
+          )
+            run(async () => {
+              await api(current, 'DELETE')
+              reset()
+              if (qr)
+                setContext(await api('visits/qr/' + encodeURIComponent(qr)))
+            })
+        }}
+      />
       {loading ? (
         <p className="wrap">Opening food court…</p>
       ) : !visit ? (

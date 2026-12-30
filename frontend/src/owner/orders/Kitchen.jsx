@@ -1,6 +1,7 @@
 import React, { useState, useEffect, useRef } from 'react'
 import { RefreshCw, Bell, ChefHat, Check } from 'lucide-react'
-import { money } from '../../customer/api'
+import { Stage, ReceiptLines, PickupReference } from '../../shared/Receipt'
+import { money } from '../../shared/money'
 const steps = {
   paid: ['Start preparing', 'preparing', ChefHat],
   preparing: ['Mark ready', 'ready', Bell],
@@ -61,23 +62,14 @@ export default function Kitchen({
             })}
           </small>
         </div>
-        {o.items.map((i, index) => (
-          <div key={index} className="line">
-            <strong>
-              {i.quantity} × {i.name}
-            </strong>
-          </div>
-        ))}
+        <ReceiptLines order={o} showPrices={history} />
         <div className="row line">
           <small>
             {o.payment_status} · {money(o.total_minor, o.currency)}
           </small>
-          <span className="badge">{o.stage}</span>
+          <Stage stage={o.stage} />
         </div>
-        <details>
-          <summary>Pickup reference</summary>
-          <small>{o.order_id}</small>
-        </details>
+        <PickupReference id={o.order_id} />
         {!history && next && (
           <button
             className={'full ' + (next === 'ready' ? 'gold' : 'primary')}

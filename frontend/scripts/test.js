@@ -2,6 +2,15 @@ import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { chromium } from 'playwright'
 import { sandbox } from './sandbox.js'
+import { minorUnits, money } from '../src/shared/money.js'
+
+test('shared price handling never rounds through floating point', () => {
+  assert.equal(minorUnits('25.5'), '2550')
+  assert.equal(money('2550'), '₹25.50')
+  assert.equal(money('1'), '₹0.01')
+  assert.equal(minorUnits('90071992547409.93'), '9007199254740993')
+  assert.throws(() => minorUnits('1.234'))
+})
 test('customer orders across stalls', async (t) => {
   const cleanup = []
   t.after(async () => {
@@ -60,6 +69,10 @@ test('customer orders across stalls', async (t) => {
       await press('Chula Dosa')
       await press('Start preparing')
       await owner.getByText('Mark ready').waitFor()
+      const reference = await owner.locator('summary').innerText()
+      assert.ok(
+        (await page.locator('summary').allInnerTexts()).includes(reference),
+      )
       if (process.env.UI_PREVIEW)
         await owner.screenshot({ path: '../.local/owner.png' })
       await press('Mark ready')

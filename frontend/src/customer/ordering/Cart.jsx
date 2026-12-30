@@ -1,5 +1,5 @@
 import React from 'react'
-import { money } from '../api'
+import { money } from '../../shared/money'
 import { Quantity } from './Menu'
 export default function Cart({ cart, change, busy, checkout, clear, open }) {
   const price = (n) => money(n, cart.currency)

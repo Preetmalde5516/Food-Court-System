@@ -209,8 +209,8 @@ The original test command runs [checkout.sql](database/tests/checkout.sql) in a 
 ## Application boundaries
 
 - [Customer ordering](frontend/src/customer/ordering/): QR form, court menu, cart and history.
-- Owner [menu](frontend/src/owner/menu/) and [orders](frontend/src/owner/orders/): separate management screens. [Shared](frontend/src/shared/) is for common UI and client types.
-- [Backend](backend/src/): [Visits](backend/src/visits/) handles guest sessions; [cart](backend/src/cart/) handles cart edits and checkout. [Menu](backend/src/menu/) serves customers and manages owner menus with [token verification](backend/src/auth/owner.js). Frontend folders are placeholders. [Backend tests](backend/tests/) remain separate from database tests.
+- Owner [menu](frontend/src/owner/menu/) and [orders](frontend/src/owner/orders/): separate management screens. [Shared](frontend/src/shared/) supplies the responsive navigation, error handling, API client, receipt lines, stage badges, pickup references, exact minor-unit formatting and theme for both interfaces.
+- [Backend](backend/src/): [Visits](backend/src/visits/) handles guest sessions; [cart](backend/src/cart/) handles cart edits and checkout. [Menu](backend/src/menu/) serves customers and manages owner menus with [token verification](backend/src/auth/owner.js). [Backend tests](backend/tests/) remain separate from database tests.
 
 ## Data model and backend contract
 

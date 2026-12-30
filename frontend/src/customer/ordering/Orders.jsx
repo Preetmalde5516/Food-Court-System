@@ -1,5 +1,7 @@
 import React from 'react'
-import { api, money } from '../api'
+import { Stage, ReceiptLines, PickupReference } from '../../shared/Receipt'
+import { money } from '../../shared/money'
+import { api } from '../../shared/api'
 export default function Orders({ orders, run, refresh, busy, open }) {
   return (
     <>
@@ -16,26 +18,14 @@ export default function Orders({ orders, run, refresh, busy, open }) {
         <article key={o.order_id}>
           <div className="row">
             <h3>{o.stall_name}</h3>
-            <span className="badge">
-              {o.stage === 'pending' ? 'Awaiting payment' : o.stage}
-            </span>
+            <Stage stage={o.stage} />
           </div>
-          {o.items.map((i, j) => (
-            <div className="row line" key={j}>
-              {i.quantity} × {i.name}
-              <span>
-                {money(
-                  BigInt(i.unit_price_minor) * BigInt(i.quantity),
-                  o.currency,
-                )}
-              </span>
-            </div>
-          ))}
+          <ReceiptLines order={o} />
           <div className="row line">
             <strong>{money(o.total_minor, o.currency)}</strong>
             <span>Payment: {o.payment_status}</span>
           </div>
-          <small>Pickup reference: {o.order_id}</small>
+          <PickupReference id={o.order_id} />
           {o.payment_status === 'failed' && (
             <button
               className="outline"

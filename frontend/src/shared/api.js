@@ -17,13 +17,3 @@ export async function api(path, method = 'GET', body, headers = {}) {
     )
   return data
 }
-export function money(value, currency = 'INR') {
-  if (value == null) return '—'
-  const n = BigInt(value),
-    decimals = String(n % 100n).padStart(2, '0')
-  return (
-    (currency === 'INR' ? '₹' : currency + ' ') +
-    (n / 100n).toLocaleString('en-IN') +
-    (decimals === '00' ? '' : '.' + decimals)
-  )
-}

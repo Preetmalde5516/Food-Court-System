@@ -1,6 +1,6 @@
 import React, { useState } from 'react'
 import { Plus, Pencil, Trash2, Check, X } from 'lucide-react'
-import { money } from '../../customer/api'
+import { money, minorUnits } from '../../shared/money'
 function Category({ name, save, busy }) {
   const [editing, setEditing] = useState(!name)
   const path = 'categories' + (name ? '/' + encodeURIComponent(name) : '')
@@ -76,10 +76,7 @@ export default function Editor({ stall, save, busy }) {
   function submit(e) {
     e.preventDefault()
     const data = new FormData(e.currentTarget)
-    const [whole, fraction = ''] = data.get('price').split('.')
-    const price_minor = String(
-      BigInt(whole) * 100n + BigInt(fraction.padEnd(2, '0')),
-    )
+    const price_minor = minorUnits(data.get('price'))
     const changes = {
       name: data.get('name').trim(),
       price_minor,

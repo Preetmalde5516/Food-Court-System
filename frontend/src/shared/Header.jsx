@@ -1,0 +1,58 @@
+import React from 'react'
+import { ConciergeBell, LogOut } from 'lucide-react'
+
+export default function Header({
+  links,
+  active,
+  onSelect,
+  busy,
+  exitLabel,
+  onExit,
+  error,
+  onDismiss,
+}) {
+  return (
+    <>
+      <header>
+        <div className="wrap bar">
+          <div className="brand">
+            <ConciergeBell aria-hidden="true" />
+            Food Court
+          </div>
+          {links && (
+            <>
+              <nav aria-label="Main navigation">
+                {links.map(([label, Icon, count]) => (
+                  <button
+                    key={label}
+                    disabled={busy}
+                    aria-current={active === label ? 'page' : undefined}
+                    onClick={() => onSelect(label)}
+                  >
+                    <Icon aria-hidden="true" />
+                    {label}
+                    {count > 0 && <b aria-live="polite">{count}</b>}
+                  </button>
+                ))}
+              </nav>
+              <button
+                disabled={busy}
+                title={exitLabel}
+                aria-label={exitLabel}
+                onClick={onExit}
+              >
+                <LogOut />
+              </button>
+            </>
+          )}
+        </div>
+      </header>
+      {error && (
+        <div role="alert" className="wrap alert">
+          {error}
+          <button onClick={onDismiss}>Dismiss</button>
+        </div>
+      )}
+    </>
+  )
+}

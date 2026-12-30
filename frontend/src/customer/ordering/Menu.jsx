@@ -1,6 +1,6 @@
 import React, { useState } from 'react'
 import { Plus, Minus, Search, Store } from 'lucide-react'
-import { money } from '../api'
+import { money } from '../../shared/money'
 export function Quantity({ quantity, change, item, busy }) {
   return (
     <div className="quantity">

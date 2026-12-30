@@ -49,17 +49,17 @@
   gap: 20px;
 }
 .owner .board section {
-  border-top: 5px solid #eba91c;
-  background: #f6efde;
+  border-top: 5px solid var(--paid);
+  background: var(--queue);
   border-radius: 14px;
   padding: 16px;
 }
 .owner .board section:nth-child(2) {
-  border-color: #e2714b;
+  border-color: var(--preparing);
 }
 .owner .board section:nth-child(3) {
-  border-color: #38826d;
-  background: #eaf1e6;
+  border-color: var(--ready);
+  background: var(--mint);
 }
 .owner .board section > p {
   text-align: center;
@@ -69,17 +69,12 @@
   background: var(--accent);
 }
 .owner .gold:enabled:hover {
-  background: #ffdf8a;
+  background: var(--gold-hover);
 }
 .owner .board article {
   padding: 16px;
 }
-.owner details {
-  margin-top: 14px;
-  color: var(--muted);
-  font-size: 14px;
-  cursor: pointer;
-}
+
 .owner .editor {
   grid-template-columns: minmax(0, 2fr) minmax(280px, 1fr);
 }

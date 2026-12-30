@@ -1,14 +1,8 @@
 import React, { useState } from 'react'
-import {
-  ConciergeBell,
-  LogOut,
-  ChefHat,
-  BookOpen,
-  History,
-  Store,
-  ArrowRight,
-} from 'lucide-react'
-import { api } from '../customer/api'
+import Header from '../shared/Header'
+import { useAction } from '../shared/useAction'
+import { api } from '../shared/api'
+import { ChefHat, BookOpen, History, Store, ArrowRight } from 'lucide-react'
 import Kitchen from './orders/Kitchen'
 import Editor from './menu/Editor'
 import './owner.css'
@@ -17,8 +11,9 @@ export default function Owner() {
   const [session, setSession] = useState(null),
     [active, setActive] = useState(''),
     [tab, setTab] = useState('Kitchen')
-  const [error, setError] = useState(''),
-    [busy, setBusy] = useState(false)
+  const { error, setError, busy, run } = useAction((e) => {
+    if (e.status === 401) logout()
+  })
   const stall = session?.stalls.find((s) => s.stall_id === active)
   function logout() {
     setSession(null)
@@ -26,19 +21,7 @@ export default function Owner() {
     setTab('Kitchen')
     setError('')
   }
-  async function run(task) {
-    if (busy) return
-    setBusy(true)
-    setError('')
-    try {
-      await task()
-    } catch (e) {
-      if (e.status === 401) logout()
-      setError(e.message)
-    } finally {
-      setBusy(false)
-    }
-  }
+
   const request = (path, method, body, token = session?.token) =>
     api('owner/' + path, method, body, { Authorization: 'Bearer ' + token })
   const login = (token, demo) =>
@@ -63,47 +46,25 @@ export default function Owner() {
     })
   return (
     <div className="owner">
-      <header>
-        <div className="wrap bar">
-          <div className="brand">
-            <ConciergeBell />
-            Food Court
-          </div>
-          {session && (
-            <>
-              <nav>
-                {[
-                  ['Kitchen', ChefHat],
-                  ['Menu', BookOpen],
-                  ['History', History],
-                ].map(([name, Icon]) => (
-                  <button
-                    key={name}
-                    aria-current={tab === name ? 'page' : undefined}
-                    disabled={busy}
-                    onClick={() => {
-                      setTab(name)
-                      setError('')
-                    }}
-                  >
-                    <Icon />
-                    {name}
-                  </button>
-                ))}
-              </nav>
-              <button aria-label="Sign out" disabled={busy} onClick={logout}>
-                <LogOut />
-              </button>
-            </>
-          )}
-        </div>
-      </header>
-      {error && (
-        <div role="alert" className="wrap alert">
-          {error}
-          <button onClick={() => setError('')}>Dismiss</button>
-        </div>
-      )}
+      <Header
+        links={
+          session && [
+            ['Kitchen', ChefHat],
+            ['Menu', BookOpen],
+            ['History', History],
+          ]
+        }
+        active={tab}
+        onSelect={(name) => {
+          setTab(name)
+          setError('')
+        }}
+        busy={busy}
+        error={error}
+        onDismiss={() => setError('')}
+        exitLabel="Sign out"
+        onExit={logout}
+      />
       {!stall ? (
         <main className="login">
           <Store />
