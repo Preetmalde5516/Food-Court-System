@@ -1,6 +1,6 @@
 # Food-Court-System
 
-Node.js guest cart, menu and pickup notification APIs and PostgreSQL database. No frontend, owner login, payment gateway or messaging provider is connected yet.
+Node.js guest cart, menu, order and pickup notification APIs and PostgreSQL database. No frontend, owner login, payment gateway or messaging provider is connected yet.
 
 ## Guest cart backend
 
@@ -79,9 +79,25 @@ GET /api/owner/menu returns the signed-in owner's stalls, including empty or clo
 
 Only name and price_minor are required for a new item. Prices use integral minor units; a new category label on an item is registered for that stall. Out-of-scope stalls and items return 404. Price and availability changes affect future checkout validation, not prior receipts.
 
+## Orders and receipts
+
+The [orders service](backend/src/orders/service.js) uses [migration 006](database/migrations/006_orders.sql). Before starting this version, run the local migrate action below and reapply guest and order grants as shown under Pickup notifications. This also updates the receipt returned by cart checkout. The API does not initiate or confirm charges.
+
+| Request | Result |
+|---|---|
+| GET /api/orders | All stall orders for the current visit, newest first. |
+| GET /api/orders/:orderId | One stall ticket with purchase-time items and prices, stage, payment status and timestamps. |
+| GET /api/checkouts/:checkoutId | All stall orders for a single submission with total_minor, paid_minor and outstanding_minor. |
+| GET /api/owner/orders/:orderId | One ticket for an owned stall, without customer contact details, checkout ID or payment attempt ID. |
+| GET /api/owner/orders?stage=all&limit=25&offset=0 | Owner history, newest first. Optionally filter with stall_id. |
+
+The first three routes require the visit cookie, not a phone number. A missing or expired session returns 401. Valid IDs outside the current visit or owner's stalls return 404 on detail requests. Use the order_id as the pickup reference. History reflects current payment and kitchen state, but item names and prices are frozen at purchase. Historical preparing_at and collected_at values are null when no timestamp was recorded.
+
+Owner lists default to the full active queue (paid, preparing, ready). The stage filter accepts active, all, pending, paid, preparing, ready, collected or cancelled. Non-active queries default to 50 tickets. Explicit limit must be 1–100 and offset nonnegative. Failed attempts remain pending orders with payment_status failed. Only a verified payment unlocks preparation.
+
 ## Pickup notifications
 
-After [005](database/migrations/005_notifications.sql), reapply the guest grants and add order permissions to the backend owner login in the local SQL shell. The separate worker role is only needed when connecting a delivery adapter:
+After [005](database/migrations/005_notifications.sql) and [006](database/migrations/006_orders.sql), reapply the guest grants and add order permissions to the backend owner login in the local SQL shell. The separate worker role is only needed when connecting a delivery adapter:
 
 ~~~sql
 \set guest_api foodcourt_cart
@@ -94,7 +110,7 @@ CREATE ROLE foodcourt_worker LOGIN;
 \i database/worker-grants.sql
 ~~~
 
-The [pickup routes](backend/src/notifications/http.js) use the same verified subject and signing settings as the menu API, but require the owner-orders audience. A menu-only token cannot change orders. Do not issue order access to unauthenticated clients.
+The [owner order routes](backend/src/orders/http.js) use the same verified subject and signing settings as the menu API, but require the owner-orders audience. A menu-only token cannot change orders. Do not issue order access to unauthenticated clients.
 
 | Request | Behavior |
 |---|---|
@@ -120,18 +136,18 @@ PostgreSQL 17.12, plain SQL migrations and PowerShell. There is no ORM. [003](da
 .\database\local.ps1 migrate
 ~~~
 
-The original test command runs [checkout.sql](database/tests/checkout.sql) in a rolled-back transaction. The verify command runs it on 001, seeds [legacy records](database/tests/legacy.sql), rehearses [002](database/migrations/002_ordering.sql) with ROLLBACK instead of COMMIT, [checks rollback](database/tests/rollback.sql), applies 002 through 005, then runs the original and [multi-stall tests](database/tests/ordering.sql). It needs local database and role creation privileges. Test roles are transaction-scoped and the scratch database is dropped in a finally block. No payment or messaging network calls are made.
+The original test command runs [checkout.sql](database/tests/checkout.sql) in a rolled-back transaction. The verify command runs it on 001, seeds [legacy records](database/tests/legacy.sql), rehearses [002](database/migrations/002_ordering.sql) with ROLLBACK instead of COMMIT, [checks rollback](database/tests/rollback.sql), applies 002 through 006, then runs the original and [multi-stall tests](database/tests/ordering.sql). It needs local database and role creation privileges. Test roles are transaction-scoped and the scratch database is dropped in a finally block. No payment or messaging network calls are made.
 
-002 through 005 are individually transactional. With ON_ERROR_STOP a failing noninteractive migration disconnects and rolls back; in an open SQL session run ROLLBACK; before retrying. After commit, keep purchase data: stop new ordering writes, retain the applied migrations, and apply a reviewed corrective migration rather than dropping tables or rerunning 001. For example, from the project root after preparing 006:
+002 through 006 are individually transactional. With ON_ERROR_STOP a failing noninteractive migration disconnects and rolls back; in an open SQL session run ROLLBACK; before retrying. After commit, keep purchase data: stop new ordering writes, retain the applied migrations, and apply a reviewed corrective migration rather than dropping tables or rerunning 001. For example, from the project root after preparing 007:
 
 ~~~powershell
 .\database\local.ps1 shell
 # At the psql prompt:
 \set ON_ERROR_STOP on
-\i database/migrations/006_correction.sql
+\i database/migrations/007_correction.sql
 ~~~
 
-006 is an example filename, not a pending migration. Rehearse corrections on a disposable copy first. The migrate action recognizes 002 by its ordering schema, 003 by cart_details, 004 by menu_stalls and 005 by inbox.
+007 is an example filename, not a pending migration. Rehearse corrections on a disposable copy first. The migrate action recognizes 002 by its ordering schema, 003 by cart_details, 004 by menu_stalls, 005 by inbox and 006 by visit_orders.
 
 ## Application boundaries
 

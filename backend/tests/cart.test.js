@@ -14,7 +14,7 @@ const admin = {
   password: (await read('.local/dev-password')).trim()
 }
 
-test('guest cart and owner menus against disposable PostgreSQL', async t => {
+test('food court API against disposable PostgreSQL', async t => {
   const id = randomBytes(10).toString('hex')
   const database = 'cart_test_' + id
   const role = 'cart_guest_' + id
@@ -47,7 +47,7 @@ test('guest cart and owner menus against disposable PostgreSQL', async t => {
   await root.query("CREATE ROLE " + workerRole + " LOGIN PASSWORD '" + workerPassword + "'")
   db = new pg.Client({ ...admin, database })
   await db.connect()
-  for (const file of ['001_initial', '002_ordering', '003_cart', '004_menu', '005_notifications']) {
+  for (const file of ['001_initial', '002_ordering', '003_cart', '004_menu', '005_notifications', '006_orders']) {
     await db.query(await read('database/migrations/' + file + '.sql'))
   }
   await db.query((await read('database/guest-grants.sql')).replaceAll(':"guest_api"', role))
@@ -155,6 +155,21 @@ test('guest cart and owner menus against disposable PostgreSQL', async t => {
   assert.deepEqual(a.orders.map(o => o.items[0].unit_price_minor).sort(),['16000','25000'])
   assert.equal(a.total_minor,'41000')
   assert.equal((await db.query('SELECT count(*) FROM payments')).rows[0].count,'2')
+  const receiptPath = 'checkouts/' + a.checkout_id
+  await t.test('visit-scoped order history, ticket detail and checkout balance', async () => {
+    await request('GET','orders','',undefined,401)
+    assert.deepEqual((await request('GET','orders',one)).orders,a.orders)
+    assert.deepEqual((await request('GET','orders',two)).orders,[])
+    const detail = 'orders/' + a.orders[0].order_id
+    assert.deepEqual(await request('GET',detail,one),a.orders[0])
+    assert.deepEqual(await request('GET',receiptPath,one),a)
+    assert.equal(a.paid_minor,'0')
+    assert.equal(a.outstanding_minor,'41000')
+    await request('GET',detail,two,undefined,404)
+    await request('GET',receiptPath,two,undefined,404)
+    await request('GET','orders/invalid',one,undefined,400)
+    await request('POST',detail,one,undefined,405)
+  })
   await t.test('independent ready alerts, private inbox and leased delivery', async () => {
     const kitchen = async name => asOwner(await sign(name,'5m',secret,'owner-orders'))
     const chef = await kitchen('Chula Dosa')
@@ -173,6 +188,13 @@ test('guest cart and owner menus against disposable PostgreSQL', async t => {
     await ownerA('GET','orders',undefined,401)
     await chef('POST',order+'preparing',undefined,409)
     await paid(first,'Chula Dosa')
+    const partial = await request('GET',receiptPath,one)
+    assert.equal(partial.paid_minor,'25000')
+    assert.equal(partial.outstanding_minor,'16000')
+    await chef('POST',order+'ready',undefined,409)
+    await bar('GET','orders/'+first.order_id,undefined,404)
+    await chef('GET','orders?stage=wrong',undefined,400)
+    await chef('GET','orders?limit=0',undefined,400)
     assert.equal((await chef('GET','orders')).orders.length,1)
     assert.deepEqual((await bar('GET','orders')).orders,[])
     await chef('POST',order+'preparing')
@@ -207,10 +229,24 @@ test('guest cart and owner menus against disposable PostgreSQL', async t => {
     assert.deepEqual((await db.query('SELECT attempts,provider_message_ref,delivery_state FROM pickup_jobs')).rows,
       [{attempts:2,provider_message_ref:'mock-message',delivery_state:'sent'}])
     await chef('POST',order+'collected')
+    const history = await chef('GET','orders?stage=collected&limit=1&stall_id='+dosa.stall_id)
+    const ticket = await chef('GET','orders/'+first.order_id)
+    assert.deepEqual(history.orders,[ticket])
+    assert.equal(ticket.stall_name,'Chula Dosa')
+    assert.equal(ticket.payment_status,'paid')
+    assert.equal(ticket.items[0].unit_price_minor,'25000')
+    assert.ok(ticket.created_at && ticket.preparing_at && ticket.ready_at && ticket.collected_at)
+    for (const field of ['checkout_id','attempt_id','phone','visit_id']) assert.ok(!(field in ticket))
+    assert.deepEqual((await chef('GET','orders')).orders,[])
+    assert.deepEqual((await chef('GET','orders?stage=all&offset=1')).orders,[])
+    assert.deepEqual((await chef('GET','orders?stage=all&stall_id='+drink.stall_id)).orders,[])
+    await chef('POST',order+'preparing',undefined,409)
+    assert.equal((await request('GET','orders/'+first.order_id,one)).stage,'collected')
     await paid(second,'Mocktail Bar')
     const other = 'orders/'+second.order_id+'/'
     await bar('POST',other+'preparing')
     await bar('POST',other+'ready')
+    assert.equal((await request('GET',receiptPath,one)).outstanding_minor,'0')
     const next = await inbox(one)
     assert.equal(next.notifications.length,2)
     assert.equal(next.unread,1)
@@ -228,6 +264,7 @@ test('guest cart and owner menus against disposable PostgreSQL', async t => {
   assert.equal((await request('GET','cart',one)).total_minor,'0')
   await submit(one,randomUUID(),409)
   await ownerA('PATCH',items+'/'+dosa.item_id,{price_minor:26000})
+  assert.equal((await request('GET',receiptPath,one)).total_minor,'41000')
   await submit(two,key,409)
   const stale = await request('GET','cart',two)
   assert.equal(stale.needs_review,true)
@@ -238,6 +275,7 @@ test('guest cart and owner menus against disposable PostgreSQL', async t => {
   await request('PUT',path(drink),two,line(drink))
   assert.equal((await request('DELETE','cart',two)).total_minor,'0')
   await db.query('UPDATE visits SET expires_at=now()')
+  await request('GET','orders',one,undefined,401)
   await request('GET','notifications',one,undefined,401)
   await request('GET','cart',two,undefined,401)
 })

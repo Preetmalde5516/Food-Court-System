@@ -1,3 +1,5 @@
+import { receipt } from '../orders/service.js'
+
 // PostgreSQL bigint/numeric values stay decimal strings on the wire.
 export async function readCart(db, token, currency) {
   const { rows } = await db.query('SELECT * FROM ordering.cart_details($1)', [token])
@@ -28,19 +30,8 @@ export async function readCart(db, token, currency) {
 }
 
 export async function checkout(db, token, key) {
-  const { rows: [receipt] } = await db.query('SELECT ordering.submit($1,$2) AS checkout_id', [token, key])
-  const { rows: orders } = await db.query(
-    `SELECT order_id, stall_id, currency, total_minor, stage, attempt_id, payment_status,
-            (SELECT jsonb_agg(jsonb_set(item, '{unit_price_minor}', to_jsonb(item->>'unit_price_minor'))
-                              ORDER BY position)
-             FROM jsonb_array_elements(items) WITH ORDINALITY AS lines(item,position)) AS items
-     FROM ordering.history($1) WHERE checkout_id=$2 ORDER BY stall_id`,
-    [token, receipt.checkout_id]
-  )
-  return {
-    ...receipt, orders, currency: orders[0].currency,
-    total_minor: String(orders.reduce((sum, order) => sum + BigInt(order.total_minor), 0n))
-  }
+  const { rows: [row] } = await db.query('SELECT ordering.submit($1,$2) AS checkout_id', [token, key])
+  return receipt(db, token, row.checkout_id)
 }
 
 export async function withVisit(pool, token, operation) {
