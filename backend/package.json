@@ -1,1 +1,16 @@
-{"name":"foodcourt-backend","private":true,"type":"module","scripts":{"start":"node src/server.js","test":"node --test tests/cart.test.js"},"engines":{"node":">=22"},"dependencies":{"jose":"^6.3.1","pg":"^8.23.1"}}
+{
+  "name": "foodcourt-backend",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "start": "node src/server.js",
+    "test": "node --test tests/cart.test.js tests/counter.test.js"
+  },
+  "engines": {
+    "node": ">=22"
+  },
+  "dependencies": {
+    "jose": "^6.3.1",
+    "pg": "^8.23.1"
+  }
+}
