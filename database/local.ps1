@@ -45,7 +45,7 @@ try {
             if ($migration -notmatch 'COMMIT;\s*$') { throw 'Expected transactional migration' }
             ($migration -replace 'COMMIT;\s*$', 'ROLLBACK;') | & $psql @test
             if ($LASTEXITCODE) { throw 'Migration rehearsal failed' }
-            foreach ($file in 'tests/rollback.sql','migrations/002_ordering.sql','migrations/003_cart.sql','migrations/004_menu.sql','migrations/005_notifications.sql','migrations/006_orders.sql','migrations/007_payments.sql','migrations/008_visits.sql','tests/checkout.sql','tests/ordering.sql') {
+            foreach ($file in 'tests/rollback.sql','migrations/002_ordering.sql','migrations/003_cart.sql','migrations/004_menu.sql','migrations/005_notifications.sql','migrations/006_orders.sql','migrations/007_payments.sql','migrations/008_visits.sql','migrations/009_stall_directory.sql','migrations/010_checkout_contact.sql','migrations/011_court_admin.sql','migrations/012_storefronts.sql','tests/checkout.sql','tests/ordering.sql') {
                 Invoke-DatabaseTool 'psql.exe' ($test + @('-f',"$PSScriptRoot/$file"))
             }
         } finally {
@@ -82,6 +82,18 @@ try {
         $visits = & $psql @connection -Atc "SELECT to_regprocedure('ordering.current_visit(uuid)') IS NOT NULL"
         if ($LASTEXITCODE) { throw 'Visit migration check failed' }
         if ($visits -eq 'f') { Invoke-DatabaseTool 'psql.exe' ($connection + @('-f',"$PSScriptRoot/migrations/008_visits.sql")) }
+        $directory = & $psql @connection -Atc "SELECT to_regprocedure('ordering.qr_stalls(uuid)') IS NOT NULL"
+        if ($LASTEXITCODE) { throw 'Stall directory migration check failed' }
+        if ($directory -eq 'f') { Invoke-DatabaseTool 'psql.exe' ($connection + @('-f',"$PSScriptRoot/migrations/009_stall_directory.sql")) }
+        $contact = & $psql @connection -Atc "SELECT to_regprocedure('ordering.checkout_contact(uuid,uuid,text,text)') IS NOT NULL"
+        if ($LASTEXITCODE) { throw 'Checkout contact migration check failed' }
+        if ($contact -eq 'f') { Invoke-DatabaseTool 'psql.exe' ($connection + @('-f',"$PSScriptRoot/migrations/010_checkout_contact.sql")) }
+        $directoryAdmin = & $psql @connection -Atc "SELECT to_regprocedure('ordering.court_directory(text)') IS NOT NULL"
+        if ($LASTEXITCODE) { throw 'Court admin migration check failed' }
+        if ($directoryAdmin -eq 'f') { Invoke-DatabaseTool 'psql.exe' ($connection + @('-f',"$PSScriptRoot/migrations/011_court_admin.sql")) }
+        $storefronts = & $psql @connection -Atc "SELECT to_regprocedure('ordering.storefronts(uuid)') IS NOT NULL"
+        if ($LASTEXITCODE) { throw 'Storefront migration check failed' }
+        if ($storefronts -eq 'f') { Invoke-DatabaseTool 'psql.exe' ($connection + @('-f',"$PSScriptRoot/migrations/012_storefronts.sql")) }
     }
     if ($Action -eq 'test') { Invoke-DatabaseTool 'psql.exe' ($connection + @('-f',"$PSScriptRoot/tests/checkout.sql")) }
     if ($Action -eq 'shell') { & $psql @connection }

@@ -5,5 +5,7 @@ GRANT EXECUTE ON FUNCTION ordering.begin_visit(uuid,text,text), ordering.menu(uu
     ordering.cart_currency(uuid), ordering.cart_details(uuid), ordering.clear_cart(uuid),
     ordering.inbox(uuid), ordering.read_notification(uuid,uuid), ordering.visit_orders(uuid,uuid,uuid),
     ordering.visit_payments(uuid,uuid), ordering.qr_context(uuid),
-    ordering.current_visit(uuid), ordering.end_visit(uuid)
+    ordering.current_visit(uuid), ordering.end_visit(uuid), ordering.qr_stalls(uuid),
+    ordering.checkout_contact(uuid,uuid,text,text), ordering.storefronts(uuid),
+    ordering.choose_service(uuid,uuid,text), ordering.guest_service(uuid,uuid)
     TO :"guest_api";
