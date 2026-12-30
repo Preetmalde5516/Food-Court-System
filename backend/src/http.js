@@ -8,7 +8,7 @@ export class RequestError extends Error {
   }
 }
 
-export async function jsonBody(req) {
+export async function jsonBody(req, limit = 8192) {
   if (req.headers['content-type']?.split(';')[0].trim() !== 'application/json') {
     throw new RequestError(415, 'JSON required')
   }
@@ -16,7 +16,7 @@ export async function jsonBody(req) {
   let size = 0
   for await (const chunk of req) {
     size += chunk.length
-    if (size > 8192) throw new RequestError(413, 'Request too large')
+    if (size > limit) throw new RequestError(413, 'Request too large')
     chunks.push(chunk)
   }
   try {

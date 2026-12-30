@@ -1,4 +1,4 @@
-import { visits, visitToken } from '../visits/http.js'
+import { visits, visitToken, pickupContact } from '../visits/http.js'
 import { withVisit } from '../visits/service.js'
 import { createServer } from 'node:http'
 import { checkout, readCart } from './service.js'
@@ -8,6 +8,7 @@ import { guestMenu, ownerMenu } from '../menu/http.js'
 import { guestNotifications } from '../notifications/http.js'
 import { guestOrders, ownerOrders } from '../orders/http.js'
 import { guestPayments, paymentResult } from '../payments/http.js'
+import { courtAdmin, claimSlot } from '../admin/http.js'
 
 function validateLine({ quantity, price_minor, currency }) {
   const validMoney = typeof price_minor === 'string' || Number.isSafeInteger(price_minor)
@@ -18,19 +19,34 @@ function validateLine({ quantity, price_minor, currency }) {
   }
 }
 
-async function route(pool, req, res, secure, owner, adapter) {
+async function route(pool, req, res, secure, owner, adapter, admin) {
   const path = req.url.split('?')[0]
   const method = req.method
   if (req.headers['sec-fetch-site'] === 'cross-site' ||
       (req.headers.origin && req.headers.origin !== (secure ? 'https://' : 'http://') + req.headers.host)) {
     throw new RequestError(403, 'Same-origin requests only')
   }
+  if (path.startsWith('/api/admin/')) return courtAdmin(admin, req, path)
+  if (path === '/api/owner/claim') return claimSlot(owner, req)
   if (path === '/api/payments/result') return paymentResult(adapter, req)
   if (path === '/api/owner/orders' || path.startsWith('/api/owner/orders/')) return ownerOrders(owner, req, path)
   if (path.startsWith('/api/owner/')) return ownerMenu(owner, req, res, path)
   if (path === '/api/visits' || path.startsWith('/api/visits/')) return visits(pool, req, res, path, secure)
   const token = visitToken(req)
   if (!validId(token)) throw new RequestError(401, 'Start a visit first')
+  if (method === 'GET' && path === '/api/stalls') {
+    return withVisit(pool,token,async db=>(await db.query('SELECT * FROM ordering.storefronts($1)',[token])).rows)
+  }
+  const service = path.match(/^\/api\/stalls\/([^/]+)\/service$/)
+  if (service && method === 'PUT') {
+    const { choice } = await jsonBody(req)
+    if (!validId(service[1]) || !['dine_in','take_away'].includes(choice)) throw new RequestError(400,'Invalid stall or service')
+    return withVisit(pool,token,async db=>{
+      const {rows:[result]} = await db.query('SELECT ordering.choose_service($1,$2,$3) AS saved',[token,service[1],choice])
+      if (!result.saved) throw new RequestError(409,'This stall is no longer available')
+      return result
+    })
+  }
   if (path === '/api/payments' || path.startsWith('/api/payments/')) {
     return withVisit(pool, token, db => guestPayments(db, token, method, path))
   }
@@ -46,15 +62,18 @@ async function route(pool, req, res, secure, owner, adapter) {
   const body = method === 'PUT' ? await jsonBody(req) : null
   if (body) validateLine(body)
   const key = req.headers['idempotency-key']
-  if (method === 'POST' && path === '/api/cart/checkout' && !validId(key)) {
+  const submitting = method === 'POST' && path === '/api/cart/checkout'
+  if (submitting && !validId(key)) {
     throw new RequestError(400, 'Expected UUID Idempotency-Key')
   }
+  const contact = submitting && (Number(req.headers['content-length']) > 0 || req.headers['transfer-encoding'])
+    ? pickupContact(await jsonBody(req)) : null
 
   return withVisit(pool, token, async (db, currency) => {
     if (method === 'GET' && path === '/api/menu') {
       return guestMenu(db, token, req.url)
     }
-    if (method === 'POST' && path === '/api/cart/checkout') return checkout(db, token, key)
+    if (submitting) return checkout(db, token, key, contact)
     if (item && (method === 'PUT' || method === 'DELETE')) {
       await db.query('SELECT ordering.set_line($1,$2,$3,$4,$5)',
         [token, item, body?.quantity ?? 0, body?.price_minor ?? null, body?.currency ?? null])
@@ -69,21 +88,22 @@ async function route(pool, req, res, secure, owner, adapter) {
 
 function publicError(error, req) {
   if (error instanceof RequestError) return [error.status, error.message]
+  if (error.code === 'FC001') return [400, 'Enter your name and mobile number to confirm the order']
   if (error.code === '42501' && error.message === 'Invalid or expired visit') return [401, 'Visit expired']
   if (error.code === 'P0002') return req.url.startsWith('/api/visits')
     ? [404, 'QR code unavailable'] : [409, 'Stall payment account unavailable']
   if (error.code === '22023') return [409, error.message === 'Empty cart' ? 'Empty cart' : 'Review item price or availability']
   if (['23514','22003'].includes(error.code)) return [409, 'Invalid cart total']
-  console.error('Cart request failed:', error.code ?? error.name)
-  return [500, 'Cart service unavailable']
+  console.error('API request failed:', error.code ?? error.name)
+  return [500, 'Service unavailable']
 }
 
-export function createCartServer(pool, { secure = true, owner, adapter } = {}) {
+export function createCartServer(pool, { secure = true, owner, adapter, admin } = {}) {
   return createServer(async (req, res) => {
     res.setHeader('Content-Type', 'application/json; charset=utf-8')
     res.setHeader('Cache-Control', 'no-store')
     try {
-      res.end(JSON.stringify(await route(pool, req, res, secure, owner, adapter)))
+      res.end(JSON.stringify(await route(pool, req, res, secure, owner, adapter, admin)))
     } catch (error) {
       const [status, message] = publicError(error, req)
       res.statusCode = status

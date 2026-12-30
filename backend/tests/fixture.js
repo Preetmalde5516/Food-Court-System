@@ -4,6 +4,7 @@ import { spawn } from 'node:child_process'
 import { once } from 'node:events'
 import pg from 'pg'
 import { SignJWT } from 'jose'
+import { newKey, digest } from '../src/admin/http.js'
 
 export function demoOwnerToken(secret, subject) {
   return new SignJWT({}).setProtectedHeader({ alg: 'HS256' }).setSubject(subject)
@@ -21,6 +22,10 @@ export async function createFixture(after) {
   const id = randomBytes(10).toString('hex')
   const database = 'cart_test_' + id
   const role = 'cart_guest_' + id
+  const adminRole = 'court_admin_' + id
+  const adminPassword = randomBytes(24).toString('hex')
+  const adminKey = newKey('admin')
+  const adminDb = new pg.Pool({ ...admin, database, user: adminRole, password: adminPassword })
   const paymentRole = 'payment_api_' + id
   const paymentPassword = randomBytes(24).toString('hex')
   const paymentSecret = randomBytes(32)
@@ -40,10 +45,12 @@ export async function createFixture(after) {
     try {
       if (child?.exitCode === null) child.kill()
       await worker.end()
+      await adminDb.end()
       await paymentDb.end()
       await db?.end()
       await root.query('DROP DATABASE ' + database + ' WITH (FORCE)')
       await root.query('DROP ROLE IF EXISTS ' + role)
+      await root.query('DROP ROLE IF EXISTS ' + adminRole)
       await root.query('DROP ROLE IF EXISTS ' + ownerRole)
       await root.query('DROP ROLE IF EXISTS ' + workerRole)
       await root.query('DROP ROLE IF EXISTS ' + paymentRole)
@@ -52,15 +59,17 @@ export async function createFixture(after) {
     }
   })
   await root.query("CREATE ROLE " + role + " LOGIN PASSWORD '" + password + "'")
+  await root.query("CREATE ROLE " + adminRole + " LOGIN PASSWORD '" + adminPassword + "'")
   await root.query("CREATE ROLE " + ownerRole + " LOGIN PASSWORD '" + ownerPassword + "'")
   await root.query("CREATE ROLE " + workerRole + " LOGIN PASSWORD '" + workerPassword + "'")
   await root.query("CREATE ROLE " + paymentRole + " LOGIN PASSWORD '" + paymentPassword + "'")
   db = new pg.Client({ ...admin, database })
   await db.connect()
-  for (const file of ['001_initial', '002_ordering', '003_cart', '004_menu', '005_notifications', '006_orders', '007_payments', '008_visits']) {
+  for (const file of ['001_initial', '002_ordering', '003_cart', '004_menu', '005_notifications', '006_orders', '007_payments', '008_visits', '009_stall_directory', '010_checkout_contact', '011_court_admin','012_storefronts']) {
     await db.query(await read('database/migrations/' + file + '.sql'))
   }
   await db.query((await read('database/guest-grants.sql')).replaceAll(':"guest_api"', role))
+  await db.query((await read('database/admin-grants.sql')).replaceAll(':"admin_api"', adminRole))
   await db.query((await read('database/menu-grants.sql')).replaceAll(':"owner_api"', ownerRole))
   await db.query((await read('database/order-grants.sql')).replaceAll(':"owner_api"', ownerRole))
   await db.query((await read('database/worker-grants.sql')).replaceAll(':"worker_api"', workerRole))
@@ -68,6 +77,7 @@ export async function createFixture(after) {
   await db.query('SET search_path = foodcourt,pg_catalog')
   const insert = async (sql, ...params) => (await db.query(sql + ' RETURNING id', params)).rows[0].id
   const court = await insert("INSERT INTO courts(name) VALUES ('Test')")
+  await db.query('INSERT INTO court_admins(key_hash,court_id) VALUES ($1,$2)',[digest(adminKey),court])
   const qr = await insert('INSERT INTO qr_codes(court_id) VALUES ($1)', court)
   for (const [stall, name, price] of [['Chula Dosa','Jini Roll Dosa',25000],['Mocktail Bar','Blue Lagoon',16000]]) {
     const owner = await insert('INSERT INTO owners(auth_subject) VALUES ($1)', stall)
@@ -80,6 +90,7 @@ export async function createFixture(after) {
     cwd: new URL('../', import.meta.url),
     env: { ...process.env, PORT: '0', NODE_ENV: 'test',
       OWNER_JWT_SECRET: secret.toString('hex'),
+      ADMIN_DATABASE_URL: 'postgresql://' + adminRole + ':' + adminPassword + '@127.0.0.1:55432/' + database,
       PAYMENT_JWT_SECRET: paymentSecret.toString('hex'),
       PAYMENT_DATABASE_URL: 'postgresql://' + paymentRole + ':' + paymentPassword + '@127.0.0.1:55432/' + database,
       OWNER_DATABASE_URL: 'postgresql://' + ownerRole + ':' + ownerPassword + '@127.0.0.1:55432/' + database,
@@ -90,5 +101,5 @@ export async function createFixture(after) {
     once(child.stdout, 'data'), once(child, 'exit').then(() => { throw new Error('Server startup failed') })
   ])
   const base = 'http://127.0.0.1:' + started.toString().trim().split(':').at(-1) + '/api/'
-  return { base, qr, court, insert, db, secret, paymentSecret, paymentDb, worker }
+  return { base, qr, court, insert, db, secret, paymentSecret, paymentDb, worker, adminKey, adminDb }
 }

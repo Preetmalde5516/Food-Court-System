@@ -47,6 +47,19 @@ export async function ownerMenu(owner, req, res, path) {
   const subject = await owner.verify(req.headers.authorization)
   const method = req.method
   if (method === 'GET' && path === '/api/owner/menu') return withOwner(owner.pool, subject, listMenu)
+  const logoPath = path.match(/^\/api\/owner\/stalls\/([^/]+)\/logo$/)
+  if (logoPath && validId(logoPath[1]) && method === 'PUT') {
+    const { logo } = await jsonBody(req,176000)
+    if (logo !== null && (typeof logo !== 'string' || logo.length>175000 ||
+        !/^data:image\/(png|jpeg|webp);base64,[A-Za-z0-9+/]+={0,2}$/.test(logo))) {
+      throw new RequestError(400,'Use a PNG, JPEG or WebP logo up to 128 KB')
+    }
+    return withOwner(owner.pool,subject,async db=>{
+      const {rows:[result]}=await db.query('SELECT ordering.save_logo($1,$2) AS saved',[logoPath[1],logo])
+      if (!result.saved) throw new RequestError(404,'Stall not found')
+      return result
+    })
+  }
   const match = path.match(/^\/api\/owner\/stalls\/([^/]+)\/(items|categories)(?:\/([^/]+))?$/)
   if (!match) throw new RequestError(404, 'Unknown menu route')
   const [,stallId,kind,key] = match

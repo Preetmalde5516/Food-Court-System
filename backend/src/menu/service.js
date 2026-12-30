@@ -5,7 +5,7 @@ export async function withOwner(pool, subject, operation) {
   try {
     // A concurrent edit must not overwrite fields from a stale PATCH snapshot.
     return await ownerTransaction(pool, subject, async db => {
-      const { rows } = await db.query('SELECT * FROM ordering.menu_stalls()')
+      const { rows } = await db.query('SELECT *, ordering.owner_logo(stall_id) AS logo FROM ordering.menu_stalls()')
       return operation(db, rows)
     }, { repeatable: true })
   } catch (error) {

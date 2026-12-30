@@ -7,7 +7,7 @@ import { deliverNext } from '../src/notifications/worker.js'
 import { paymentTarget } from '../src/payments/service.js'
 
 test('food court API against disposable PostgreSQL', async t => {
-  const { base, qr, court, insert, db, secret, paymentSecret, paymentDb, worker } = await createFixture(fn => t.after(fn))
+  const { base, qr, court, insert, db, secret, paymentSecret, paymentDb, worker, adminKey, adminDb } = await createFixture(fn => t.after(fn))
   async function request(method, path, cookie = '', body, status = 200, headers = {}) {
     const response = await fetch(base + path, {
       method, headers: { cookie, 'content-type': 'application/json', ...headers }, body: JSON.stringify(body)
@@ -35,6 +35,14 @@ test('food court API against disposable PostgreSQL', async t => {
     await request('POST','visits','',{...form,name:'   '},400)
     await request('GET','visits/current','',undefined,401)
     assert.deepEqual(await request('GET','visits/qr/'+qr),{court_name:'Test',currency:'INR',location_label:null})
+    const directory = 'visits/qr/'+qr+'?include=stalls'
+    await request('GET','visits/qr/'+inactive+'?include=stalls','',undefined,404)
+    assert.deepEqual((await request('GET',directory)).stalls, [dosa,drink].map(({stall_id,stall_name})=>({stall_id,stall_name,item_count:1})))
+    await db.query('UPDATE stalls SET accepting_orders=false WHERE id=$1',[dosa.stall_id])
+    await db.query('UPDATE menu_items SET available=false WHERE id=$1',[drink.item_id])
+    assert.deepEqual((await request('GET',directory)).stalls,[])
+    await db.query('UPDATE stalls SET accepting_orders=true WHERE id=$1',[dosa.stall_id])
+    await db.query('UPDATE menu_items SET available=true WHERE id=$1',[drink.item_id])
     const guest = await request('POST','visits','',{...form,name:'  Pat  ',phone:'+1 (202) 555-0123'},201)
     const info = await request('GET','visits/current',guest)
     assert.equal(info.customer_name,'Pat')
@@ -62,6 +70,20 @@ test('food court API against disposable PostgreSQL', async t => {
   const baseA = 'stalls/' + dosa.stall_id
   const items = baseA + '/items'
   const categories = baseA + '/categories'
+  await t.test('stall logos, available prices and service choices stay scoped',async()=>{
+    const logo='data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII='
+    await ownerB('PUT',baseA+'/logo',{logo},404)
+    await ownerA('PUT',baseA+'/logo',{logo:'https://example.com/logo'},400)
+    await ownerA('PUT',baseA+'/logo',{logo})
+    const cards=await request('GET','stalls',one)
+    assert.equal(cards[0].logo,logo)
+    assert.deepEqual(cards.map(s=>s.starting_minor),['25000','16000'])
+    await request('PUT',baseA+'/service',one,{choice:'delivery'},400)
+    await request('PUT',baseA+'/service',one,{choice:'dine_in'})
+    await request('PUT','stalls/'+drink.stall_id+'/service',one,{choice:'take_away'})
+    assert.ok((await request('GET','stalls',two)).every(s=>s.service===null))
+    await ownerA('PUT',baseA+'/logo',{logo:null})
+  })
   await t.test('owner authentication and stall isolation', async () => {
     await request('GET','owner/menu',one,undefined,401,{ 'x-owner-id':'Chula Dosa' })
     await asOwner(await sign('Chula Dosa',1))('GET','menu',undefined,401)
@@ -129,6 +151,10 @@ test('food court API against disposable PostgreSQL', async t => {
   })
   const first = a.orders.find(o => o.stall_id === dosa.stall_id)
   const second = a.orders.find(o => o.stall_id === drink.stall_id)
+  assert.equal(first.service,'dine_in')
+  assert.equal(second.service,'take_away')
+  await request('PUT',baseA+'/service',one,{choice:'take_away'})
+  assert.equal((await request('GET','orders/'+first.order_id,one)).service,'dine_in')
   const event = (o,merchant,status) => ({ attempt_id:o.attempt_id,provider:'test',merchant_ref:merchant,
     amount_minor:o.total_minor,currency:'INR',provider_ref:randomUUID(),status })
   const callback = async (data, status = 200, key = paymentSecret) => {
@@ -268,6 +294,82 @@ test('food court API against disposable PostgreSQL', async t => {
   await request('DELETE','visits/current',one)
   assert.equal((await db.query('SELECT count(*) FROM stall_orders')).rows[0].count,'2')
   assert.equal((await db.query('SELECT count(*) FROM ready_notifications')).rows[0].count,'2')
+  await t.test('anonymous QR cart requires contact at checkout and preserves each pickup destination',async()=>{
+    const guest=await request('POST','visits','',{qr_id:qr},201)
+    const profile=()=>request('GET','visits/current',guest)
+    assert.equal((await profile()).customer_name,null)
+    const buy=(id,body,status=200)=>request('POST','cart/checkout',guest,body,status,{'idempotency-key':id})
+    const id=randomUUID()
+    const contact={name:'Pat',phone:'+1 (202) 555-0111'}
+    await buy(id,contact,409)
+    assert.equal((await profile()).phone_suffix,null)
+    await request('PUT',path(drink),guest,line(drink))
+    await buy(id,undefined,400)
+    await buy(id,{name:'',phone:contact.phone},400)
+    await buy(id,{name:'Pat',phone:'12'},400)
+    assert.equal((await request('GET','cart',guest)).total_minor,'16000')
+    const original=await buy(id,contact)
+    const changed={name:'Sam',phone:'+12025550112'}
+    assert.deepEqual(await buy(id,changed),original)
+    assert.equal((await profile()).phone_suffix,'0111')
+    await request('PUT',path(drink),guest,line(drink))
+    await buy(randomUUID(),changed)
+    const {rows:[snapshot]}=await db.query('SELECT pickup_name,pickup_phone FROM checkouts WHERE id=$1',[original.checkout_id])
+    assert.deepEqual(snapshot,{pickup_name:'Pat',pickup_phone:'+12025550111'})
+  })
+  await t.test('court administration is isolated and owner invitations are single-use',async()=>{
+    const admin=(method,path,body,status=200)=>request(method,'admin/'+path,'',body,status,{authorization:'Bearer '+adminKey})
+    await request('GET','admin/court','',undefined,401)
+    await asOwner(adminKey)('GET','orders',undefined,401)
+    await asOwner(adminKey)('GET','menu',undefined,401)
+    await admin('GET','orders',undefined,404)
+    const initial=await admin('GET','court')
+    assert.equal(initial.stalls.length,2)
+    assert.deepEqual(Object.keys(initial.stalls[0]).sort(),['access','id','name','open'])
+    for(const query of ['SELECT * FROM foodcourt.visits','SELECT * FROM foodcourt.payments',
+      'SELECT * FROM ordering.owner_orders()','SELECT * FROM ordering.claim_pickup()',
+      'SELECT * FROM ordering.owner_menu()']){
+      await assert.rejects(adminDb.query(query),{code:'42501'})
+    }
+    const otherCourt=await insert("INSERT INTO courts(name) VALUES ('Other court')")
+    const otherSlot=await insert("INSERT INTO stalls(court_id,name) VALUES ($1,'Foreign stall')",otherCourt)
+    await admin('POST','stalls/'+otherSlot+'/remove',undefined,404)
+    await admin('PATCH','court',{name:'Central Square'})
+    assert.equal((await request('GET','visits/qr/'+qr)).court_name,'Central Square')
+    const directory=await admin('POST','stalls',{name:'Tea House'})
+    const slot=directory.stalls.find(s=>s.name==='Tea House')
+    assert.equal(slot.access,'vacant')
+    const action=(name,status)=>admin('POST','stalls/'+slot.id+'/'+name,undefined,status)
+    const claim=(invitation,status)=>request('POST','owner/claim','',{invitation},status)
+    const cancelled=await action('invite')
+    await action('cancel')
+    await claim(cancelled.invitation,409)
+    const expired=await action('invite')
+    await db.query('UPDATE stalls SET invite_until=now() WHERE id=$1',[slot.id])
+    await claim(expired.invitation,409)
+    const {invitation}=await action('invite')
+    const credentials=await claim(invitation,200)
+    await claim(invitation,409)
+    await action('invite',409)
+    const tea=asOwner(credentials.key)
+    assert.deepEqual((await tea('GET','menu')).stalls.map(s=>s.stall_id),[slot.id])
+    await tea('GET','orders/'+a.orders[0].order_id,undefined,404)
+    await action('open',409)
+    await action('suspend')
+    await tea('GET','menu',undefined,401)
+    await action('invite',409)
+    await action('resume')
+    await tea('GET','menu')
+    await action('remove')
+    await tea('GET','orders',undefined,401)
+    await action('restore')
+    await tea('GET','menu',undefined,401)
+    await action('resume')
+    await tea('GET','menu')
+    await admin('POST','stalls/'+dosa.stall_id+'/remove')
+    await ownerA('GET','menu',undefined,401)
+    assert.equal((await db.query('SELECT count(*) FROM stall_orders WHERE id=$1',[a.orders[0].order_id])).rows[0].count,'1')
+  })
   await db.query('UPDATE visits SET expires_at=now()')
   await request('GET','visits/current',two,undefined,401)
   await request('GET','orders',one,undefined,401)

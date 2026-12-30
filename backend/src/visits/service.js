@@ -1,8 +1,11 @@
 import { RequestError } from '../http.js'
 
-export async function qrContext(pool, qr) {
+export async function qrContext(pool, qr, includeStalls = false) {
   const { rows: [context] } = await pool.query('SELECT * FROM ordering.qr_context($1)', [qr])
   if (!context) throw new RequestError(404, 'QR code unavailable')
+  if (includeStalls) {
+    context.stalls = (await pool.query('SELECT * FROM ordering.qr_stalls($1)', [qr])).rows
+  }
   return context
 }
 

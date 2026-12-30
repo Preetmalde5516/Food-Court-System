@@ -43,7 +43,21 @@ if (PAYMENT_DATABASE_URL || PAYMENT_JWT_SECRET) {
   if (!role.enabled || role.privileged) throw new Error('Use a separate restricted payment role')
   adapter = { pool: payments, key: Buffer.from(PAYMENT_JWT_SECRET,'hex') }
 }
-const server = createCartServer(pool, { secure: process.env.NODE_ENV === 'production', owner, adapter })
+let admin
+if (process.env.ADMIN_DATABASE_URL) {
+  admin = new pg.Pool({ connectionString: process.env.ADMIN_DATABASE_URL, connectionTimeoutMillis: 5000 })
+  admin.on('error', error => console.error('Admin connection error:', error.code))
+  const { rows: [access] } = await admin.query(`
+    SELECT has_function_privilege('ordering.court_directory(text)','EXECUTE')
+       AND has_function_privilege('ordering.manage_court(text,text,uuid,text)','EXECUTE')
+       AND NOT has_schema_privilege('foodcourt','USAGE')
+       AND NOT EXISTS (SELECT FROM pg_proc p JOIN pg_namespace n ON n.oid=p.pronamespace
+           WHERE n.nspname='ordering' AND p.proname NOT IN ('court_directory','manage_court')
+           AND has_function_privilege(p.oid,'EXECUTE')) AS isolated
+  `)
+  if (!access.isolated) throw new Error('Use a restricted court administration role')
+}
+const server = createCartServer(pool, { secure: process.env.NODE_ENV === 'production', owner, adapter, admin })
 server.listen(Number(process.env.PORT ?? 3000), '127.0.0.1', () => {
   console.log('Food court API listening on 127.0.0.1:' + server.address().port)
 })
@@ -52,5 +66,6 @@ for (const signal of ['SIGINT', 'SIGTERM']) {
     pool.end()
     owner?.pool.end()
     adapter?.pool.end()
+    admin?.end()
   }))
 }
