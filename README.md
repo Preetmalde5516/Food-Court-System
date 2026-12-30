@@ -1,6 +1,23 @@
 # Food-Court-System
 
-Node.js visit, cart, menu, order, payment and pickup notification APIs and PostgreSQL database. No frontend, owner login, payment gateway or messaging provider is connected yet.
+React customer UI, Node.js APIs and PostgreSQL. Owner login, a live payment gateway and a messaging provider are not connected yet.
+
+## Customer frontend
+
+From the project root with Node 22.12+ and the local PostgreSQL tools:
+
+~~~powershell
+npm.cmd --prefix backend ci
+npm.cmd --prefix frontend ci
+.\database\local.ps1 start
+npm.cmd --prefix frontend run demo
+~~~
+
+Open the printed loopback URL and use fictional details. Demo mode starts an isolated database, API and Vite UI with two stalls. Stop with Ctrl+C for cleanup. The existing foodcourt database is not seeded or migrated. For normal development run the configured backend and `npm.cmd --prefix frontend run dev`. Open /?qr=YOUR_QR_UUID or enter the QR link at /. Vite proxies /api to API_ORIGIN (default http://127.0.0.1:3000). In production serve the build and API on the same HTTPS origin.
+
+The [customer app](frontend/src/customer/) supports QR entry, menu filtering, multi-stall checkout, individual order status, failed-payment retries and pickup alerts. Status and alerts refresh every ten seconds. A pending payment is not a successful payment. Use End visit on shared devices.
+
+Build with `npm.cmd --prefix frontend run build`. Install Chromium from the frontend directory with `npx.cmd playwright install chromium` or set CHROMIUM_PATH to a compatible executable, then run `npm.cmd --prefix frontend test` from the root against the local test cluster.
 
 ## Guest cart backend
 
