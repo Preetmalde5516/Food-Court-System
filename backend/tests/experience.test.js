@@ -33,6 +33,13 @@ const add=(p,price,status)=>api('cart/items/'+a.item_id+'?preparation='+p,'PUT',
 await add('Jain',a.price_minor,409)
 await add('Jain',Number(a.price_minor)+2000)
 await add('Regular',a.price_minor)
+const hours=async config=>api('owner/stalls/'+a.stall_id+'/kitchen','PUT',{minutes:10,delay:0,capacity:2,...config},chef)
+await hours({until:'2099-01-01T12:00'})
+assert.equal((await api('cart')).can_checkout,false)
+await api('cart/checkout','POST',{name:'Test',phone:'+12025550123'},null,409)
+const schedule=await db.query("SELECT service_hours($1,$2)->>'status' AS state",[{week:[{day:4,from:'22:00',to:'02:00'}]},'2026-01-02T01:00:00+05:30'])
+assert.equal(schedule.rows[0].state,'Open')
+await hours({mode:'Busy',delay:10})
 const {orders}=await api('cart/checkout','POST',{name:'Test',phone:'+12025550123'})
 assert.match(orders[0].token,/^[A-Z]+-001$/)
 const tokens=await Promise.all(Array.from({length:4},async()=>{

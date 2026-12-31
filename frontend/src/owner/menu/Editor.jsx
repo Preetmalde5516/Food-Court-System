@@ -228,8 +228,17 @@ export default function Editor({ stall, save, busy }) {
             <Category key={name} {...{ name, save, busy }} />
           ))}
         </article>
-        <form className="edit" onSubmit={e=>{e.preventDefault();save('kitchen','PUT',Object.fromEntries([...new FormData(e.target)].map(([k,v])=>[k,Number(v)])))}}>
+        <form className="edit" onSubmit={e=>{e.preventDefault();const data=new FormData(e.target),get=k=>data.get(k)
+const week=Array.from({length:7},(_,day)=>({day,from:get('from'+day),to:get('to'+day)})).filter(d=>d.from||d.to)
+const pause=Number(get('pause'))
+save('kitchen','PUT',{minutes:+get('minutes'),capacity:+get('capacity'),delay:+get('delay'),week,mode:get('mode'),until:pause?new Date(Date.now()+(330+pause)*60000).toISOString().slice(0,16):get('until')||null})}}>
 <h3>Kitchen settings</h3>{[['minutes','Default minutes'],['capacity','Parallel dishes'],['delay','Extra minutes (set 0 to clear)']].map(([k,label])=><label key={k}>{label}<input name={k} type="number" required min={k==='delay'?0:1} max={k==='capacity'?100:240} defaultValue={stall.kitchen[k]}/></label>)}
+<label>Ordering<select name="mode" defaultValue={stall.kitchen.mode}><option>Open</option><option>Busy</option><option>Closed</option></select></label>
+<label>Pause orders<select name="pause"><option value="0">Resume or use custom time</option>{[15,30,60].map(n=><option key={n} value={n}>{n} minutes</option>)}</select></label>
+<label>Reopen at (IST)<input type="datetime-local" name="until"/></label>
+<p>{stall.kitchen.until&&'Last reopening set: '+stall.kitchen.until+' IST · '}Saving without a pause resumes the schedule.</p>
+<details><summary>Weekly hours · IST</summary><p>All blank = always open. Otherwise blank days are closed. An earlier end means overnight.</p>
+{['Sun','Mon','Tue','Wed','Thu','Fri','Sat'].map((d,i)=><div key={d}>{d}{['from','to'].map(k=><input key={k} aria-label={d+' '+k} type="time" name={k+i} defaultValue={stall.kitchen.week?.find(x=>x.day===i)?.[k]}/>)}</div>)}</details>
 <button disabled={busy}>Save kitchen</button></form>
 <LogoEditor {...{ stall, save, busy }} />
       </section>

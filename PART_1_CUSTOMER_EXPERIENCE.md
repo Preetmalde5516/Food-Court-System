@@ -5,7 +5,7 @@ Work in order. Each row tracks SQL, API, UI, tests and remaining work. Use dispo
 - [x] 1. Dietary settings and variants — 018 · SQL/API/UI implemented. Fixture: classify every dish via owner menu preparations (extra paise per option), then PATCH admin/court diet veg or mixed. Legacy remains unset until classified. Variant purchase and policy rejection passed; browser regression passed.
 - [x] 2. Estimates — 019 · SQL/API/UI. PUT owner/stalls/:id/kitchen minutes, capacity, delay. Work = paid pending/preparing quantity × item/default minutes, divided by capacity plus delay, rounded to five-minute bands. Conservative whole queue, not elapsed time. Backend 14 passed, build passed.
 - [x] 3. Tokens — 020 · SQL/API/UI. Order and inbox token, concurrent orders passed. IST boundary tested, not a clock-driven midnight run. Existing tickets retain UUID only.
-- [ ] 4. Availability — pending SQL/API/UI/tests
+- [x] 4. Availability — 021 · kitchen PUT supports mode, week (day 0 Sunday, from/to HH:mm), until IST. SQL/API/UI, overnight and temporary closure passed; backend 14 passed. One window per day.
 - [ ] 5. Add-ons — pending SQL/API/UI/tests
 - [ ] 6. Reviews — pending SQL/API/UI/tests
 - [ ] 7. Favourites — pending SQL/API/UI/tests

@@ -35,7 +35,7 @@ async function route(pool, req, res, secure, owner, adapter, admin) {
   const token = visitToken(req)
   if (!validId(token)) throw new RequestError(401, 'Start a visit first')
   if (method === 'GET' && path === '/api/stalls') {
-    return withVisit(pool,token,async db=>(await db.query('SELECT a.*,w.minutes,w.delay,w.capacity,w.work FROM ordering.storefronts($1) a JOIN ordering.waits($1) w ON w.id=a.stall_id',[token])).rows)
+    return withVisit(pool,token,async db=>(await db.query('SELECT a.*,w.minutes,w.delay,w.capacity,w.work,h.hours FROM ordering.storefronts($1) a JOIN ordering.waits($1) w ON w.id=a.stall_id JOIN ordering.hours($1) h ON h.id=a.stall_id ORDER BY a.stall_name,a.stall_id',[token])).rows)
   }
   const service = path.match(/^\/api\/stalls\/([^/]+)\/service$/)
   if (service && method === 'PUT') {
@@ -93,6 +93,7 @@ async function route(pool, req, res, secure, owner, adapter, admin) {
 }
 
 function publicError(error, req) {
+  if(error.code==='FC423')return [409,'A stall is closed. Your entire cart has been kept.']
   if(error.code==='FC422') return [409,'Classify every dish, including hidden dishes, and resolve any non-veg conflicts first.']
   if(error.code==='FC401') return [401,'Invalid credential']
   if (error instanceof RequestError) return [error.status, error.message]

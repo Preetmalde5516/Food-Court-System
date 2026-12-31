@@ -49,7 +49,13 @@ export async function ownerMenu(owner, req, res, path) {
   if (method === 'GET' && path === '/api/owner/menu') return withOwner(owner.pool, subject, listMenu)
   const settings=path.match(/^\/api\/owner\/stalls\/([a-f0-9-]+)\/kitchen$/)
   if(settings&&validId(settings[1])&&method==='PUT'){
-    const config=await jsonBody(req)
+    const {minutes,capacity,delay,mode='Open',week=[],until=null}=await jsonBody(req)
+    const config={minutes,capacity,delay,mode,week,until}
+    const clock=x=>typeof x==='string'&&/^([01]\d|2[0-3]):[0-5]\d$/.test(x)
+    if(!['Open','Busy','Closed'].includes(mode)||mode==='Busy'&&delay<1||
+      until!==null&&(typeof until!=='string'||!/^\d{4}-\d\d-\d\dT\d\d:\d\d$/.test(until)||!(Date.parse(until+'+05:30')>Date.now()))||
+      !Array.isArray(week)||week.length>7||week.some(x=>!x||!Number.isInteger(x.day)||x.day<0||x.day>6||!clock(x.from)||!clock(x.to)||x.from===x.to))
+      throw new RequestError(400,'Check hours and reopening time; busy requires extra minutes')
     if(!['minutes','capacity','delay'].every(k=>Number.isInteger(config[k])))throw new RequestError(400,'Invalid kitchen settings')
     return withOwner(owner.pool,subject,async db=>(await db.query('SELECT ordering.kitchen($1,$2)',[settings[1],config])).rows[0])
   }
