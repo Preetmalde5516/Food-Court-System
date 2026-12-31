@@ -12,7 +12,7 @@ export function ReceiptLines({ order, showPrices = true }) {
     <div className="row line" key={index}>
       <strong>
         {item.quantity} × {item.name} {item.preparation} {Number(item.extra_minor)>0 && '(+'+money(item.extra_minor,order.currency)+')'}
-      </strong>
+      {item.selections?.map(x=><small key={x.group+x.name}>{x.group}: {x.name} +{money(x.price,order.currency)} </small>)}<small>{item.note}</small></strong>
       {showPrices && (
         <span>
           {money(

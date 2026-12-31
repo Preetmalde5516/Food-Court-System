@@ -45,7 +45,7 @@ try {
             if ($migration -notmatch 'COMMIT;\s*$') { throw 'Expected transactional migration' }
             ($migration -replace 'COMMIT;\s*$', 'ROLLBACK;') | & $psql @test
             if ($LASTEXITCODE) { throw 'Migration rehearsal failed' }
-            foreach ($file in 'tests/rollback.sql','migrations/002_ordering.sql','migrations/003_cart.sql','migrations/004_menu.sql','migrations/005_notifications.sql','migrations/006_orders.sql','migrations/007_payments.sql','migrations/008_visits.sql','migrations/009_stall_directory.sql','migrations/010_checkout_contact.sql','migrations/011_court_admin.sql','migrations/012_storefronts.sql','migrations/013_counter_payments.sql','migrations/014_stall_sales.sql','migrations/015_pickup_contact.sql','migrations/016_ticket_phone.sql','migrations/017_owner_key_change.sql','migrations/018_preparations.sql','migrations/019_wait.sql','migrations/020_tokens.sql','migrations/021_hours.sql','tests/checkout.sql','tests/ordering.sql') {
+            foreach ($file in 'tests/rollback.sql','migrations/002_ordering.sql','migrations/003_cart.sql','migrations/004_menu.sql','migrations/005_notifications.sql','migrations/006_orders.sql','migrations/007_payments.sql','migrations/008_visits.sql','migrations/009_stall_directory.sql','migrations/010_checkout_contact.sql','migrations/011_court_admin.sql','migrations/012_storefronts.sql','migrations/013_counter_payments.sql','migrations/014_stall_sales.sql','migrations/015_pickup_contact.sql','migrations/016_ticket_phone.sql','migrations/017_owner_key_change.sql','migrations/018_preparations.sql','migrations/019_wait.sql','migrations/020_tokens.sql','migrations/021_hours.sql','migrations/022_extras.sql','tests/checkout.sql','tests/ordering.sql') {
                 Invoke-DatabaseTool 'psql.exe' ($test + @('-f',"$PSScriptRoot/$file"))
             }
         } finally {
@@ -121,6 +121,9 @@ try {
         $installed = & $psql @connection -Atc "SELECT to_regprocedure('ordering.hours(uuid)') IS NOT NULL"
         if ($LASTEXITCODE) { throw 'Migration check failed: 021_hours' }
         if ($installed -eq 'f') { Invoke-DatabaseTool 'psql.exe' ($connection + @('-f',"$PSScriptRoot/migrations/021_hours.sql")) }
+        $installed = & $psql @connection -Atc "SELECT to_regprocedure('ordering.extras(uuid,jsonb)') IS NOT NULL"
+        if ($LASTEXITCODE) { throw 'Migration check failed: 022_extras' }
+        if ($installed -eq 'f') { Invoke-DatabaseTool 'psql.exe' ($connection + @('-f',"$PSScriptRoot/migrations/022_extras.sql")) }
     }
     if ($Action -eq 'test') { Invoke-DatabaseTool 'psql.exe' ($connection + @('-f',"$PSScriptRoot/tests/checkout.sql")) }
     if ($Action -eq 'shell') { & $psql @connection }

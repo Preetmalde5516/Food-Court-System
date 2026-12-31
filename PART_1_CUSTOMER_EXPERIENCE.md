@@ -6,7 +6,7 @@ Work in order. Each row tracks SQL, API, UI, tests and remaining work. Use dispo
 - [x] 2. Estimates — 019 · SQL/API/UI. PUT owner/stalls/:id/kitchen minutes, capacity, delay. Work = paid pending/preparing quantity × item/default minutes, divided by capacity plus delay, rounded to five-minute bands. Conservative whole queue, not elapsed time. Backend 14 passed, build passed.
 - [x] 3. Tokens — 020 · SQL/API/UI. Order and inbox token, concurrent orders passed. IST boundary tested, not a clock-driven midnight run. Existing tickets retain UUID only.
 - [x] 4. Availability — 021 · kitchen PUT supports mode, week (day 0 Sunday, from/to HH:mm), until IST. SQL/API/UI, overnight and temporary closure passed; backend 14 passed. One window per day.
-- [ ] 5. Add-ons — pending SQL/API/UI/tests
+- [x] 5. Add-ons — 022 · SQL/API/UI. Owner item extras in display order, min/max, available and price in paise. PUT cart/items/:id?preparation=…&line=… with selections and note. 14 backend and 5 browser passed; modal-specific browser coverage pending.
 - [ ] 6. Reviews — pending SQL/API/UI/tests
 - [ ] 7. Favourites — pending SQL/API/UI/tests
 - [ ] 8. Languages — pending SQL/API/UI/tests

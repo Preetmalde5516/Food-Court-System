@@ -108,14 +108,14 @@ export default function Customer() {
     run(async () => {
       const body = quantity
         ? {
-            quantity,
+            quantity,selections:item.selections,note:item.note,
             price_minor: item.current_minor ?? item.price_minor,
             currency: visit.currency,
           }
         : undefined
       setCart(
         await api(
-          'cart/items/' + item.item_id+'?preparation='+encodeURIComponent(item.preparation||''),
+          'cart/items/' + item.item_id+'?preparation='+encodeURIComponent(item.preparation||'')+(item.line_id?'&line='+item.line_id:''),
           quantity ? 'PUT' : 'DELETE',
           body,
         ),

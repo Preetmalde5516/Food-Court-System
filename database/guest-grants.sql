@@ -16,3 +16,4 @@ GRANT EXECUTE ON FUNCTION ordering.variant(uuid,uuid,integer,bigint,text,text),o
 GRANT EXECUTE ON FUNCTION ordering.waits(uuid),ordering.durations(uuid) TO :"guest_api";
 GRANT EXECUTE ON FUNCTION ordering.display_token(uuid,uuid) TO :"guest_api";
 GRANT EXECUTE ON FUNCTION ordering.hours(uuid) TO :"guest_api";
+GRANT EXECUTE ON FUNCTION ordering.addons(uuid),ordering.basket(uuid),ordering.configure(uuid,uuid,int,bigint,text,text,jsonb,text,uuid) TO :"guest_api";

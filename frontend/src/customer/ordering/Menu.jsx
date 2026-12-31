@@ -1,4 +1,5 @@
 import Wait from '../Wait'
+import Customize from './Customize'
 import React, { useState } from 'react'
 import { Plus, Minus, Search, ArrowLeft } from 'lucide-react'
 import { ServiceLabel } from '../../shared/Service'
@@ -98,10 +99,10 @@ export default function Menu({ menu, stall, cart, change, busy, back }) {
                 {i.description && <p>{i.description}</p>}
                 </div>
 {(choices.length?choices:['']).filter(p=>['All','Veg'].includes(filter)||filter===p).map(preparation=>{
-const line=lines.get(i.item_id+preparation)
+const line=cart.stalls.flatMap(s=>s.items).find(x=>x.item_id===i.item_id&&x.preparation===preparation&&!x.selections.length&&!x.note)
 const price_minor=String(BigInt(i.price_minor)+BigInt(i.preparations[preparation]||0))
 return <div className="row" key={preparation}><strong>{preparation} {money(price_minor,i.currency)}</strong>
-              {line?.needs_review ? (
+              <Customize item={{...i,preparation}} {...{change,busy}}/>{i.extras.some(g=>g.min>0)?null:line?.needs_review ? (
                 <small>Review in cart</small>
               ) : (
                 <Quantity

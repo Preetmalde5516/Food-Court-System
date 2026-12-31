@@ -1,4 +1,5 @@
 import Wait from '../Wait'
+import Customize from './Customize'
 import React, { useState } from 'react'
 import { UserRound, Smartphone } from 'lucide-react'
 import { money } from '../../shared/money'
@@ -81,9 +82,9 @@ export default function Cart({
                 </p>
               )}
               {s.items.map((i) => (
-                <div key={i.item_id+i.preparation} className="row line">
+                <div key={i.line_id} className="row line">
                   <div>
-                    {i.item_name} {i.preparation}
+                    {i.item_name} {i.preparation}<p>{i.selections.map(x=>x.name).join(', ')} {i.note}</p><Customize edit item={i} {...{change,busy}}/>
                     <small>
                       {money(i.quoted_minor, i.currency)} each · {i.quantity} in
                       cart

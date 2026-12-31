@@ -52,6 +52,11 @@ return (await response.json()).orders[0].token
 assert.equal(new Set(tokens).size,4)
 const rollover=await db.query("SELECT (t AT TIME ZONE 'Asia/Kolkata')::date AS day FROM (VALUES ('2026-01-01 18:29Z'::timestamptz),('2026-01-01 18:30Z')) v(t)")
 assert.notDeepEqual(rollover.rows[0],rollover.rows[1])
+const topping={name:'Cheese',price:3000,available:true}
+await api('owner/stalls/'+a.stall_id+'/items/'+a.item_id,'PATCH',{extras:[{name:'Extras',min:1,max:1,options:[topping]}]},chef)
+const customise=(price,status)=>api('cart/items/'+a.item_id+'?preparation=Jain','PUT',{quantity:2,currency:'INR',price_minor:30000,selections:[{group:'Extras',name:'Cheese',price}]},null,status)
+await customise(0,409)
+assert.equal((await customise(3000)).total_minor,'60000')
 assert.equal(orders[0].work,'0'); assert.equal(orders[0].items.length,2)
 assert.ok(orders[0].items.some(i=>i.preparation==='Jain'))
 })

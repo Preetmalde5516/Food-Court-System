@@ -81,8 +81,12 @@ async function route(pool, req, res, secure, owner, adapter, admin) {
     }
     if (submitting) return checkout(db, token, key, contact, methods)
     if (item && (method === 'PUT' || method === 'DELETE')) {
-      await db.query('SELECT ordering.variant($1,$2,$3,$4,$5,$6)',
-        [token, item, body?.quantity ?? 0, body?.price_minor ?? null, body?.currency ?? null,new URL(req.url,'http://localhost').searchParams.get('preparation') || ''])
+      const params=new URL(req.url,'http://localhost').searchParams
+      const picks=body?.selections??[], note=body?.note??'',target=params.get('line')
+      if(!Array.isArray(picks)||picks.some(x=>!x||Object.keys(x).length!==3||typeof x.name!=='string'||typeof x.group!=='string'||!Number.isInteger(x.price))||typeof note!=='string'||note.length>160||target!==null&&!validId(target))throw new RequestError(400,'Invalid customisation')
+      picks.sort((a,b)=>JSON.stringify([a.group,a.name]).localeCompare(JSON.stringify([b.group,b.name])))
+      await db.query('SELECT ordering.configure($1,$2,$3,$4,$5,$6,$7,$8,$9)',
+        [token, item, body?.quantity ?? 0, body?.price_minor ?? null, body?.currency ?? null,params.get('preparation') || '',JSON.stringify(picks),note.trim(),target])
     } else if (method === 'DELETE' && path === '/api/cart') {
       await db.query('SELECT ordering.clear_cart($1)', [token])
     } else if (method !== 'GET' || path !== '/api/cart') {

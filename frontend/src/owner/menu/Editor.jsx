@@ -1,3 +1,4 @@
+import Extras from './Extras'
 import React, { useState } from 'react'
 import LogoEditor from './LogoEditor'
 import { Plus, Pencil, Trash2, Check, X } from 'lucide-react'
@@ -79,7 +80,7 @@ export default function Editor({ stall, save, busy }) {
     const data = new FormData(e.currentTarget)
     const price_minor = minorUnits(data.get('price'))
     const changes = {
-      minutes:Number(data.get('minutes'))||null,name: data.get('name').trim(),
+      extras:JSON.parse(data.get('extras')),minutes:Number(data.get('minutes'))||null,name: data.get('name').trim(),
       price_minor,
       description: data.get('description').trim() || null,
       category: data.get('category') || null,
@@ -103,7 +104,7 @@ export default function Editor({ stall, save, busy }) {
     return (
       <form className="edit" onSubmit={submit}>
         <h2>{edit.id ? 'Edit item' : 'New menu item'}</h2>
-        <label>Prep minutes (blank for default)<input name="minutes" type="number" min="1" max="240" defaultValue={edit.minutes}/></label><fieldset><legend>Preparations · extra charge (₹)</legend>
+        <Extras initial={edit.extras}/><label>Prep minutes (blank for default)<input name="minutes" type="number" min="1" max="240" defaultValue={edit.minutes}/></label><fieldset><legend>Preparations · extra charge (₹)</legend>
 {['Regular','Jain','Swaminarayan',...(stall.diet==='veg'?[]:['Non-Veg'])].map(p=><label key={p}><input type="checkbox" name="prep" value={p} defaultChecked={edit.preparations?.[p]!=null}/>{p}<input type="number" aria-label={p+' extra'} name={p} step="0.01" min="0" max="9999999" defaultValue={(edit.preparations?.[p]||0)/100}/></label>)}
 <small>Select Non-Veg alone, never with vegetarian options.</small></fieldset>
 <label>
