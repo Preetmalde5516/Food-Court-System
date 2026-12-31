@@ -13,6 +13,14 @@ async function api(path,method='GET',body,key,status=200){
  return res.json()
 }
 await api('visits','POST',{qr_id:qr},null,201)
+assert.equal((await fetch(base+'events')).status,401)
+for(let n=0;n<2;n++){
+ const stream=await fetch(base+'events',{headers:{cookie}})
+ assert.equal(stream.headers.get('content-type'),'text/event-stream')
+ const reader=stream.body.getReader()
+ assert.match(new TextDecoder().decode((await reader.read()).value),/data: {}/)
+ await reader.cancel()
+}
 const menu=await api('menu')
 const chef=await demoOwnerToken(secret,'Chula Dosa')
 const policy=(diet,status)=>api('admin/court','PATCH',{diet},adminKey,status)

@@ -1,3 +1,4 @@
+import { updates } from '../events.js'
 import { visits, visitToken, pickupContact } from '../visits/http.js'
 import { withVisit } from '../visits/service.js'
 import { createServer } from 'node:http'
@@ -19,7 +20,7 @@ function validateLine({ quantity, price_minor, currency }) {
   }
 }
 
-async function route(pool, req, res, secure, owner, adapter, admin) {
+async function route(pool, req, res, secure, owner, adapter, admin, stream) {
   const path = req.url.split('?')[0]
   const method = req.method
   if (req.headers['sec-fetch-site'] === 'cross-site' ||
@@ -34,6 +35,7 @@ async function route(pool, req, res, secure, owner, adapter, admin) {
   if (path === '/api/visits' || path.startsWith('/api/visits/')) return visits(pool, req, res, path, secure)
   const token = visitToken(req)
   if (!validId(token)) throw new RequestError(401, 'Start a visit first')
+  if(path==='/api/events'&&method==='GET')return stream(token,res)
   if(path==='/api/reviews'&&method==='PUT'){
     const {order_id,item_id=null,stars,comment=''}=await jsonBody(req)
     if(!validId(order_id)||item_id!==null&&!validId(item_id)||!Number.isInteger(stars)||stars<1||stars>5||typeof comment!=='string'||comment.length>400||/[\x00-\x08]/.test(comment))throw new RequestError(400,'Invalid review')
@@ -119,11 +121,11 @@ function publicError(error, req) {
 }
 
 export function createCartServer(pool, { secure = true, owner, adapter, admin } = {}) {
-  return createServer(async (req, res) => {
+  const stream=updates(pool);return createServer(async (req, res) => {
     res.setHeader('Content-Type', 'application/json; charset=utf-8')
     res.setHeader('Cache-Control', 'no-store')
     try {
-      res.end(JSON.stringify(await route(pool, req, res, secure, owner, adapter, admin)))
+      const data=await route(pool, req, res, secure, owner, adapter, admin,stream);if(!res.headersSent)res.end(JSON.stringify(data))
     } catch (error) {
       const [status, message] = publicError(error, req)
       res.statusCode = status

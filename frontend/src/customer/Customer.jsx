@@ -14,6 +14,8 @@ import Orders from './ordering/Orders'
 const qr = new URLSearchParams(location.search).get('qr') || __DEMO_QR__
 const current = 'visits/current'
 export default function Customer() {
+  const [vibrate,enable]=useState(false)
+  const notified=React.useRef(new Set())
   const [locale,switchTo]=useState(language)
   const [stalls, setStalls] = useState([])
   const [selected, setSelected] = useState('')
@@ -77,9 +79,18 @@ export default function Customer() {
   }, [])
   useEffect(() => {
     if (!visit) return
-    let stopped = false,
-      timer
+    let stopped=false,timer,running=false,again=false,live=false
+    const events=typeof EventSource==='function'?new EventSource('/api/events'):null
+    if(events){
+      events.onmessage=()=>{live=true;poll()}
+      events.onerror=()=>{live=false;poll()}
+      events.addEventListener('expired',()=>{events.close();reset()})
+    }
     async function poll() {
+      if(stopped)return
+      if(running){again=true;return}
+      running=true
+      clearTimeout(timer)
       try {
         const [history, inbox] = await Promise.all([
           api('orders'),
@@ -88,6 +99,12 @@ export default function Customer() {
         if (!stopped) {
           setOrders(history.orders)
           setFeed(inbox)
+          for(const n of inbox.notifications){
+           if(vibrate&&!n.read_at&&!notified.current.has(n.pickup_reference))navigator.vibrate?.(200)
+           notified.current.add(n.pickup_reference)
+          }
+          const directory=await api('stalls')
+          if(!stopped)setStalls(directory)
         }
       } catch (e) {
         if (!stopped) {
@@ -95,14 +112,16 @@ export default function Customer() {
           setError(e.message)
         }
       }
-      if (!stopped) timer = setTimeout(poll, 10000)
+      running=false
+      if (!stopped) timer=setTimeout(poll,again?0:live?45000:10000)
+      again=false
     }
     poll()
     return () => {
-      stopped = true
+      events?.close();stopped = true
       clearTimeout(timer)
     }
-  }, [visit, page])
+  }, [visit, page,vibrate])
   const count = cart.stalls
     .flatMap((s) => s.items)
     .reduce((n, i) => n + i.quantity, 0)
@@ -239,7 +258,7 @@ export default function Customer() {
           )}
           {page === 'Alerts' && (
             <>
-              <h1> {t("Pickup alerts")} </h1>
+              {navigator.vibrate&&<label><input type="checkbox" checked={vibrate} onChange={e=>enable(e.target.checked)}/>{t('Ready alerts')}</label>}<h1> {t("Pickup alerts")} </h1>
               {!feed.notifications.length && (
                 <p> {t("When a stall marks your order ready, you’ll see it here.")} </p>
               )}
