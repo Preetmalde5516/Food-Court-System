@@ -34,6 +34,11 @@ async function route(pool, req, res, secure, owner, adapter, admin) {
   if (path === '/api/visits' || path.startsWith('/api/visits/')) return visits(pool, req, res, path, secure)
   const token = visitToken(req)
   if (!validId(token)) throw new RequestError(401, 'Start a visit first')
+  if(path==='/api/reviews'&&method==='PUT'){
+    const {order_id,item_id=null,stars,comment=''}=await jsonBody(req)
+    if(!validId(order_id)||item_id!==null&&!validId(item_id)||!Number.isInteger(stars)||stars<1||stars>5||typeof comment!=='string'||comment.length>400||/[\x00-\x08]/.test(comment))throw new RequestError(400,'Invalid review')
+    return withVisit(pool,token,async db=>(await db.query('SELECT ordering.review($1,$2,$3,$4,$5) AS id',[token,order_id,item_id,stars,comment.trim()])).rows[0])
+  }
   if (method === 'GET' && path === '/api/stalls') {
     return withVisit(pool,token,async db=>(await db.query('SELECT a.*,w.minutes,w.delay,w.capacity,w.work,h.hours FROM ordering.storefronts($1) a JOIN ordering.waits($1) w ON w.id=a.stall_id JOIN ordering.hours($1) h ON h.id=a.stall_id ORDER BY a.stall_name,a.stall_id',[token])).rows)
   }

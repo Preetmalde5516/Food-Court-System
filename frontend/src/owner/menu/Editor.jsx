@@ -241,7 +241,7 @@ save('kitchen','PUT',{minutes:+get('minutes'),capacity:+get('capacity'),delay:+g
 <details><summary>Weekly hours · IST</summary><p>All blank = always open. Otherwise blank days are closed. An earlier end means overnight.</p>
 {['Sun','Mon','Tue','Wed','Thu','Fri','Sat'].map((d,i)=><div key={d}>{d}{['from','to'].map(k=><input key={k} aria-label={d+' '+k} type="time" name={k+i} defaultValue={stall.kitchen.week?.find(x=>x.day===i)?.[k]}/>)}</div>)}</details>
 <button disabled={busy}>Save kitchen</button></form>
-<LogoEditor {...{ stall, save, busy }} />
+<details><summary>Recent reviews</summary>{stall.feedback.map(r=><form key={r.id} onSubmit={e=>{e.preventDefault();save('reviews/'+r.id,'PUT',{reply:new FormData(e.target).get('reply')})}}><p>{r.name} · {r.stars} ★ {r.comment}</p><input required aria-label="Reply" name="reply" maxLength={400} defaultValue={r.reply}/><button disabled={busy}>Reply</button></form>)}</details><LogoEditor {...{ stall, save, busy }} />
       </section>
     </div>
   )

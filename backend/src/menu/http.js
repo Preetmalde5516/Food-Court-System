@@ -43,7 +43,8 @@ export async function guestMenu(db, token, url) {
     WHERE ($2::uuid IS NULL OR stall_id=$2) AND ($3::text IS NULL OR category=$3)
       AND ($4::text IS NULL OR strpos(lower(item_name),lower($4))>0)
     ORDER BY stall_name,item_name,item_id`, [token,stall,category,search])
-  return rows
+  const ratings=(await db.query('SELECT * FROM ordering.ratings($1) WHERE stall=$2',[token,stall])).rows
+  return rows.map(i=>({...i,rating:ratings.find(r=>r.dish===i.item_id),stallRating:ratings.find(r=>!r.dish)}))
 }
 
 export async function ownerMenu(owner, req, res, path) {
@@ -51,6 +52,15 @@ export async function ownerMenu(owner, req, res, path) {
   const subject = await owner.verify(req.headers.authorization)
   const method = req.method
   if (method === 'GET' && path === '/api/owner/menu') return withOwner(owner.pool, subject, listMenu)
+  const response=path.match(/^\/api\/owner\/stalls\/([a-f0-9-]+)\/reviews\/([a-f0-9-]+)$/)
+  if(response&&method==='PUT'&&validId(response[2])){
+   const {reply}=await jsonBody(req)
+   if(typeof reply!=='string'||!reply.trim()||reply.length>400)throw new RequestError(400,'Invalid reply')
+   return withOwner(owner.pool,subject,async(db,stalls)=>{
+    if(stalls[0].stall_id!==response[1]||!(await db.query('SELECT ordering.respond($1,$2) AS id',[response[2],reply])).rows[0].id)throw new RequestError(404,'Review unavailable')
+    return {saved:true}
+   })
+  }
   const settings=path.match(/^\/api\/owner\/stalls\/([a-f0-9-]+)\/kitchen$/)
   if(settings&&validId(settings[1])&&method==='PUT'){
     const {minutes,capacity,delay,mode='Open',week=[],until=null}=await jsonBody(req)

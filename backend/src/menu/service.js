@@ -19,8 +19,8 @@ export async function withOwner(pool, subject, operation) {
 export async function listMenu(db, stalls) {
   const { rows: categories } = await db.query('SELECT * FROM ordering.categories() ORDER BY name')
   const { rows: items } = await db.query('SELECT * FROM ordering.owner_menu() ORDER BY category,name,id')
-  return { stalls: stalls.map(stall => ({
-    ...stall,
+  const feedback=(await db.query("SELECT * FROM ordering.feedback()")).rows;return { stalls: stalls.map(stall => ({
+    ...stall,feedback,
     categories: categories.filter(c => c.stall_id === stall.stall_id).map(c => c.name),
     items: items.filter(i => i.stall_id === stall.stall_id)
   })) }

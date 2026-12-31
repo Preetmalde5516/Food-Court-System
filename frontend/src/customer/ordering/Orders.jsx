@@ -36,6 +36,11 @@ export default function Orders({ orders, run, refresh, busy, open }) {
             </span>
           </div>
           {o.token&&<h2>{o.token}</h2>}<PickupReference id={o.order_id} />
+{o.stage==='ready'&&o.payment_status==='paid'&&<details><summary>Write or edit a review</summary>
+<form onSubmit={e=>{e.preventDefault();const data=new FormData(e.target),out=e.target.querySelector('output');run(async()=>{await api('reviews','PUT',{order_id:o.order_id,item_id:data.get('dish')||null,stars:+data.get('stars'),comment:data.get('comment')});out.textContent='Review saved'})}}>
+<select aria-label="Rate" name="dish"><option value="">Stall</option>{[...new Map(o.items.map(i=>[i.item_id,i.name]))].map(([id,name])=><option key={id} value={id}>{name}</option>)}</select>
+<select required name="stars" aria-label="Stars"><option value="">Choose stars</option>{[1,2,3,4,5].map(n=><option key={n} value={n}>{n} ★</option>)}</select>
+<input name="comment" maxLength={400} placeholder="Public review · avoid personal details"/><button disabled={busy}>Save review</button><output/></form></details>}
           {o.payment_status === 'failed' && (
             <button
               className="outline"

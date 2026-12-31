@@ -52,6 +52,12 @@ return (await response.json()).orders[0].token
 assert.equal(new Set(tokens).size,4)
 const rollover=await db.query("SELECT (t AT TIME ZONE 'Asia/Kolkata')::date AS day FROM (VALUES ('2026-01-01 18:29Z'::timestamptz),('2026-01-01 18:30Z')) v(t)")
 assert.notDeepEqual(rollover.rows[0],rollover.rows[1])
+const review=(stars,status)=>api('reviews','PUT',{order_id:orders[0].order_id,item_id:a.item_id,stars},null,status)
+await review(4,404)
+await db.query("SELECT ordering.record_result($1,'test','Chula Dosa',$2,'INR','mock-rating','paid')",[orders[0].attempt_id,orders[0].total_minor])
+for(const action of ['preparing','ready'])await api('owner/orders/'+orders[0].order_id+'/'+action,'POST',{},chef)
+assert.equal((await review(4)).id,(await review(5)).id)
+assert.equal((await api('menu?stall_id='+a.stall_id))[0].rating.count,'1')
 const topping={name:'Cheese',price:3000,available:true}
 await api('owner/stalls/'+a.stall_id+'/items/'+a.item_id,'PATCH',{extras:[{name:'Extras',min:1,max:1,options:[topping]}]},chef)
 const customise=(price,status)=>api('cart/items/'+a.item_id+'?preparation=Jain','PUT',{quantity:2,currency:'INR',price_minor:30000,selections:[{group:'Extras',name:'Cheese',price}]},null,status)
