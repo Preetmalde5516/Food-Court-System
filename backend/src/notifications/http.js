@@ -3,7 +3,7 @@ import { pickupMessage } from './message.js'
 
 export async function guestNotifications(db, token, method, path) {
   if (method === 'GET' && path === '/api/notifications') {
-    const { rows } = await db.query('SELECT * FROM ordering.inbox($1)', [token])
+    const { rows } = await db.query('SELECT *,ordering.display_token(pickup_reference,$1) AS token FROM ordering.inbox($1)', [token])
     return {
       unread: rows.filter(n => !n.read_at).length,
       notifications: rows.map(n => ({ ...n, message: pickupMessage(n) }))

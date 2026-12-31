@@ -1,7 +1,7 @@
 import { RequestError } from '../http.js'
 
 export async function visitOrders(db, token, ticket = null, checkout = null) {
-  const { rows } = await db.query(`SELECT a.*,w.minutes,w.delay,w.capacity,w.work,w.logo,ordering.guest_service($1,order_id) AS service,
+  const { rows } = await db.query(`SELECT a.*,ordering.display_token(order_id,$1) AS token,w.minutes,w.delay,w.capacity,w.work,w.logo,ordering.guest_service($1,order_id) AS service,
     ordering.order_method(order_id,$1) AS payment_method FROM ordering.visit_orders($1,$2,$3) a JOIN ordering.waits($1) w ON w.id=a.stall_id ORDER BY created_at DESC,checkout_id,stall_id`, [token,ticket,checkout])
   return rows
 }
@@ -25,7 +25,7 @@ export async function receipt(db, token, checkoutId) {
 }
 
 export async function stallOrders(db, { ticket = null, stall = null, stages = null, limit = null, offset = 0 }) {
-  const { rows } = await db.query(`SELECT *,ordering.owner_service(order_id) AS service,
+  const { rows } = await db.query(`SELECT *,ordering.display_token(order_id,NULL) AS token,ordering.owner_service(order_id) AS service,
     ordering.ticket_phone(order_id) AS pickup_phone,
     ordering.order_method(order_id,NULL) AS payment_method FROM ordering.stall_tickets($1,$2,$3,$4,$5)`,
     [ticket,stall,stages,limit,offset])

@@ -14,3 +14,4 @@ GRANT EXECUTE ON FUNCTION ordering.begin_visit(uuid,text,text), ordering.menu(uu
 
 GRANT EXECUTE ON FUNCTION ordering.variant(uuid,uuid,integer,bigint,text,text),ordering.variants(uuid),ordering.options(uuid),ordering.diet(uuid) TO :"guest_api";
 GRANT EXECUTE ON FUNCTION ordering.waits(uuid),ordering.durations(uuid) TO :"guest_api";
+GRANT EXECUTE ON FUNCTION ordering.display_token(uuid,uuid) TO :"guest_api";

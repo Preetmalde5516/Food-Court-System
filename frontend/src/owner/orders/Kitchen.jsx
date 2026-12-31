@@ -107,7 +107,7 @@ export default function Kitchen({
           </small>
           <Stage stage={o.stage} />
         </div>
-        <PickupReference id={o.order_id} />
+        {o.token&&<h2>{o.token}</h2>}<PickupReference id={o.order_id} />
         <PickupContact phone={o.pickup_phone} />
         {o.payment_status === 'failed' && (
           <small>Payment failed — waiting for retry</small>

@@ -4,7 +4,7 @@ import { pickupMessage } from './message.js'
 // The adapter must honor the timeout and deduplicate by idempotencyKey across retries.
 export async function deliverNext(pool, send) {
   if (typeof send !== 'function') throw new TypeError('A delivery adapter is required')
-  const { rows: [job] } = await pool.query('SELECT * FROM ordering.claim_pickup()')
+  const { rows: [job] } = await pool.query('SELECT *,ordering.delivery_token(pickup_reference,lease_id) AS token FROM ordering.claim_pickup()')
   if (!job) return 'idle'
 
   let reference = null

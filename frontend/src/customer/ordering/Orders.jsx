@@ -35,7 +35,7 @@ export default function Orders({ orders, run, refresh, busy, open }) {
               · {o.payment_status}
             </span>
           </div>
-          <PickupReference id={o.order_id} />
+          {o.token&&<h2>{o.token}</h2>}<PickupReference id={o.order_id} />
           {o.payment_status === 'failed' && (
             <button
               className="outline"

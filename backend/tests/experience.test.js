@@ -34,6 +34,17 @@ await add('Jain',a.price_minor,409)
 await add('Jain',Number(a.price_minor)+2000)
 await add('Regular',a.price_minor)
 const {orders}=await api('cart/checkout','POST',{name:'Test',phone:'+12025550123'})
+assert.match(orders[0].token,/^[A-Z]+-001$/)
+const tokens=await Promise.all(Array.from({length:4},async()=>{
+const visit=await fetch(base+'visits',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({qr_id:qr})})
+const headers={cookie:visit.headers.get('set-cookie').split(';')[0],'content-type':'application/json','idempotency-key':randomUUID()}
+await fetch(base+'cart/items/'+a.item_id+'?preparation=Regular',{method:'PUT',headers,body:JSON.stringify({quantity:1,price_minor:a.price_minor,currency:'INR'})})
+const response=await fetch(base+'cart/checkout',{method:'POST',headers,body:JSON.stringify({name:'Test',phone:'+12025550123'})})
+return (await response.json()).orders[0].token
+}))
+assert.equal(new Set(tokens).size,4)
+const rollover=await db.query("SELECT (t AT TIME ZONE 'Asia/Kolkata')::date AS day FROM (VALUES ('2026-01-01 18:29Z'::timestamptz),('2026-01-01 18:30Z')) v(t)")
+assert.notDeepEqual(rollover.rows[0],rollover.rows[1])
 assert.equal(orders[0].work,'0'); assert.equal(orders[0].items.length,2)
 assert.ok(orders[0].items.some(i=>i.preparation==='Jain'))
 })
