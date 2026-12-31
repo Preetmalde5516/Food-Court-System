@@ -133,6 +133,7 @@ test('customer orders across stalls', async (t) => {
   await page.getByLabel('Mobile number').fill('+12025550123')
   await click('Confirm order · ₹410')
   await page.getByText('Your orders').waitFor()
+  await page.getByLabel('Order totals').getByText('Remaining ₹410').waitFor()
   await page.getByText(/Pay ₹160 at Mocktail Bar/).waitFor()
   await page.getByText('Dine in', { exact: true }).waitFor()
   await page.getByText('Take away', { exact: true }).waitFor()
