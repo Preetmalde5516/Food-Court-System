@@ -36,13 +36,18 @@ return data?<details><summary>★ {data.average} ({data.count})</summary>{data.r
 export default function Menu({ menu, stall, cart, change, busy, back }) {
   const [query, setQuery] = useState(''),
     [category, setCategory] = useState('')
+  // Stall UUIDs are globally unique and belong to a single court.
+  const key='favourites:'+stall.stall_id
+  const [saved,update]=useState(()=>{try{const ids=JSON.parse(localStorage.getItem(key));return Array.isArray(ids)?ids:[]}catch{return []}})
+  const [only,show]=useState(false)
+  function remember(ids){update(ids);try{localStorage.setItem(key,JSON.stringify(ids))}catch{/* memory only */}}
   const [filter,setFilter]=useState(sessionStorage.getItem('filter:'+stall.stall_id)||'All')
   const veg=menu[0]?.diet==='veg'
   const filters=['All',...(veg?['Regular']:['Veg','Non-Veg']),...['Jain','Swaminarayan'].filter(p=>veg||menu.some(i=>p in i.preparations))]
   const categories = [...new Set(menu.map((i) => i.category).filter(Boolean))]
   const visible = menu.filter(
     (i) =>
-      (filter==='All'||(filter==='Veg'?Object.keys(i.preparations).length&&!('Non-Veg' in i.preparations):filter in i.preparations)) &&
+      (!only||saved.includes(i.item_id)) && (filter==='All'||(filter==='Veg'?Object.keys(i.preparations).length&&!('Non-Veg' in i.preparations):filter in i.preparations)) &&
       (!category || i.category === category) &&
       [i.item_name, i.stall_name, i.description]
         .join(' ')
@@ -64,6 +69,9 @@ export default function Menu({ menu, stall, cart, change, busy, back }) {
       <h1>{stall.stall_name}</h1><Rating data={menu[0]?.stallRating}/>
       {veg&&<small>100% Vegetarian</small>}
 <div style={{display:'flex',gap:6,flexWrap:'wrap'}}>{filters.map(p=><button key={p} aria-pressed={filter===p} className={filter===p?'primary':''} onClick={()=>{setFilter(p);sessionStorage.setItem('filter:'+stall.stall_id,p)}}>{p}</button>)}<button onClick={()=>{setQuery('');setCategory('');setFilter('All');sessionStorage.removeItem('filter:'+stall.stall_id)}}>Clear filters</button></div>
+<button aria-pressed={only} onClick={()=>show(!only)}>{only?'All dishes':'Favourites'}</button>
+{only&&saved.length>0&&<button onClick={()=>confirm('Clear favourites for this stall?')&&remember([])}>Clear favourites</button>}
+{only&&!visible.length&&<p>No available favourites match.</p>}
 <div className="filters">
         <div className="input">
           <Search />
@@ -98,7 +106,7 @@ export default function Menu({ menu, stall, cart, change, busy, back }) {
             <article key={i.item_id}>
               <div>
                 <small>{!veg&&choices.length>0&&('Non-Veg' in i.preparations?'▲ Non-Veg · ':'● Veg · ')}{i.category}</small>
-                <h3>{i.item_name}</h3><Rating data={i.rating}/><Wait stall={stall} minutes={i.minutes}/>
+                <button aria-label={'Favourite '+i.item_name} aria-pressed={saved.includes(i.item_id)} onClick={()=>remember(saved.includes(i.item_id)?saved.filter(x=>x!==i.item_id):[...saved,i.item_id])}>{saved.includes(i.item_id)?'♥':'♡'}</button><h3>{i.item_name}</h3><Rating data={i.rating}/><Wait stall={stall} minutes={i.minutes}/>
                 {i.description && <p>{i.description}</p>}
                 </div>
 {(choices.length?choices:['']).filter(p=>['All','Veg'].includes(filter)||filter===p).map(preparation=>{
