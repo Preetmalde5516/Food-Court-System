@@ -1,4 +1,4 @@
-import { t,language,selectLanguage } from '../messages'
+import { t, language, selectLanguage } from '../messages'
 import Group from './Group'
 import Wait from '../Wait'
 import Customize from './Customize'
@@ -15,10 +15,23 @@ export default function Cart({
   clear,
   open,
   stalls,
-  choose,group,qr,refresh,run,
+  choose,
+  group,
+  qr,
+  refresh,
+  run,
 }) {
   const service = (s) => stalls.find((i) => i.stall_id === s.stall_id)?.service
-  const ready = (!group?.members||group.host&&group.locked)&&cart.can_checkout && cart.stalls.every(service)
+  const ready =
+    (!group?.members || (group.host && group.locked)) &&
+    cart.can_checkout &&
+    cart.stalls.every(
+      (s) =>
+        service(s) &&
+        ['Open', 'Busy'].includes(
+          stalls.find((x) => x.stall_id === s.stall_id)?.hours?.status,
+        ),
+    )
   const [confirming, setConfirming] = useState(false)
   const [methods, setMethods] = useState({})
   const methodFor = (s) => methods[s.stall_id] ?? 'online'
@@ -26,24 +39,35 @@ export default function Cart({
   return (
     <>
       <div className="row">
-        <h1> {t("Your cart")} </h1>
+        <h1> {t('Your cart')} </h1>
         {!!cart.stalls.length && (
-          <button disabled={busy||group?.locked} onClick={clear}> {t("Clear cart")} </button>
+          <button disabled={busy || group?.locked} onClick={clear}>
+            {' '}
+            {t('Clear cart')}{' '}
+          </button>
         )}
       </div>
-      <Group {...{group,qr,refresh,run,busy}}/>{!cart.stalls.length ? (
+      <Group {...{ group, qr, refresh, run, busy }} />
+      {!cart.stalls.length ? (
         <>
-          <p> {t("Your cart is empty.")} </p>
-          <button className="primary" onClick={() => open('Stalls')}> {t("Browse stalls")} </button>
+          <p> {t('Your cart is empty.')} </p>
+          <button className="primary" onClick={() => open('Stalls')}>
+            {' '}
+            {t('Browse stalls')}{' '}
+          </button>
         </>
       ) : (
         <>
           {cart.stalls.map((s) => (
             <article key={s.stall_id}>
               <div className="row">
-                <h3>{s.stall_name}</h3><Wait items={s.items} stall={stalls.find(x=>x.stall_id===s.stall_id)}/>
+                <h3>{s.stall_name}</h3>
                 <strong>{price(s.subtotal_minor)}</strong>
               </div>
+              <Wait
+                items={s.items}
+                stall={stalls.find((x) => x.stall_id === s.stall_id)}
+              />
               <select
                 className="cart-service"
                 aria-label={'Service for ' + s.stall_name}
@@ -51,14 +75,19 @@ export default function Cart({
                 disabled={busy}
                 onChange={(e) => choose(s, e.target.value, false)}
               >
-                <option value="" disabled> {t("Choose service")} </option>
+                <option value="" disabled>
+                  {' '}
+                  {t('Choose service')}{' '}
+                </option>
                 {Object.entries(choices).map(([value, label]) => (
                   <option key={value} value={value}>
                     {t(label)}
                   </option>
                 ))}
               </select>
-              <label> {t("Payment for")} {s.stall_name}
+              <label>
+                {' '}
+                {t('Payment for')} {s.stall_name}
                 <select
                   value={methodFor(s)}
                   disabled={busy}
@@ -66,25 +95,37 @@ export default function Cart({
                     setMethods({ ...methods, [s.stall_id]: event.target.value })
                   }
                 >
-                  <option value="online"> {t("Online payment")} </option>
-                  <option value="cash"> {t("Cash at the stall")} </option>
+                  <option value="online"> {t('Online payment')} </option>
+                  <option value="cash"> {t('Cash at the stall')} </option>
                 </select>
               </label>
               {methodFor(s) === 'cash' && (
                 <p className="counter-note">
-                  {language==='en'?'Pay at '+s.stall_name+' to confirm your order. You can also pay there by UPI.':s.stall_name+' · '+t('Pay at the stall to confirm your order.')}
+                  {language === 'en'
+                    ? 'Pay at ' +
+                      s.stall_name +
+                      ' to confirm your order. You can also pay there by UPI.'
+                    : s.stall_name +
+                      ' · ' +
+                      t('Pay at the stall to confirm your order.')}
                 </p>
               )}
               {s.items.map((i) => (
                 <div key={i.line_id} className="row line">
                   <div>
-                    {i.item_name} {t(i.preparation)}<p>{i.selections.map(x=>x.name).join(', ')} {i.note}</p>{!group?.locked&&<Customize edit item={i} {...{change,busy}}/>}
+                    {i.item_name} {t(i.preparation)}
+                    <p>
+                      {i.selections.map((x) => x.name).join(', ')} {i.note}
+                    </p>
+                    {!group?.locked && (
+                      <Customize edit item={i} {...{ change, busy }} />
+                    )}
                     <small>
-                      {money(i.quoted_minor, i.currency)} each · {i.quantity} in
-                      cart
+                      {money(i.quoted_minor, i.currency)} {t('each')} ·{' '}
+                      {i.quantity} {t('in cart')}
                     </small>
                   </div>
-                  {group?.locked?null:i.needs_review ? (
+                  {group?.locked ? null : i.needs_review ? (
                     <div>
                       {i.available && (
                         <button
@@ -92,11 +133,13 @@ export default function Cart({
                           disabled={busy}
                           onClick={() => change(i, i.quantity)}
                         >
-                          Accept {price(i.current_minor)}
+                          {t('Accept')} {price(i.current_minor)}
                         </button>
                       )}
                       <button disabled={busy} onClick={() => change(i, 0)}>
-                        {!i.available && 'Sold out · '} {t("Remove")} </button>
+                        {!i.available && t('Sold out') + ' · '}{' '}
+                        {t('Remove')}{' '}
+                      </button>
                     </div>
                   ) : (
                     <Quantity
@@ -110,13 +153,15 @@ export default function Cart({
             </article>
           ))}
           <div className="row">
-            <h2> {t("Total")} </h2>
+            <h2> {t('Total')} </h2>
             <h2>{price(cart.total_minor)}</h2>
           </div>
           <p>
             {cart.needs_review
               ? t('Review the changed items before checkout.')
-              : t('Each stall is paid separately. Placing an order does not charge you.')}
+              : t(
+                  'Each stall is paid separately. Placing an order does not charge you.',
+                )}
           </p>
           {confirming && ready ? (
             <form
@@ -131,16 +176,17 @@ export default function Cart({
                 const fields = e.currentTarget.elements
                 fields
                   .namedItem('name')
-                  .setCustomValidity(name ? '' : 'Enter your name.')
+                  .setCustomValidity(name ? '' : t('Enter your name.'))
                 fields
                   .namedItem('phone')
                   .setCustomValidity(
                     /^\+[1-9]\d{6,14}$/.test(phone)
                       ? ''
-                      : 'Enter a mobile number with its country code.',
+                      : t('Enter a mobile number with its country code.'),
                   )
                 if (e.currentTarget.reportValidity())
-                  checkout({group_id:group?.group_id,
+                  checkout({
+                    group_id: group?.group_id,
                     name,
                     phone,
                     payment_methods: Object.fromEntries(
@@ -150,9 +196,17 @@ export default function Cart({
               }}
               onInput={(e) => e.target.setCustomValidity('')}
             >
-              <h2> {t("Pickup details")} </h2>
-              <p> {t("We’ll use these details to let you know when each stall is ready.")} </p>
-              <label> {t("Your name")} <div className="input">
+              <h2> {t('Pickup details')} </h2>
+              <p>
+                {' '}
+                {t(
+                  'We’ll use these details to let you know when each stall is ready.',
+                )}{' '}
+              </p>
+              <label>
+                {' '}
+                {t('Your name')}{' '}
+                <div className="input">
                   <UserRound />
                   <input
                     name="name"
@@ -160,11 +214,14 @@ export default function Cart({
                     required
                     maxLength={120}
                     autoComplete="name"
-                    placeholder={t("Enter your name")}
+                    placeholder={t('Enter your name')}
                   />
                 </div>
               </label>
-              <label> {t("Mobile number")} <div className="input">
+              <label>
+                {' '}
+                {t('Mobile number')}{' '}
+                <div className="input">
                   <Smartphone />
                   <input
                     name="phone"
@@ -175,29 +232,42 @@ export default function Cart({
                     placeholder={
                       cart.currency === 'INR'
                         ? '+91 98765 43210'
-                        : 'Include country code'
+                        : t('Include country code')
                     }
                   />
                 </div>
               </label>
               {cart.stalls.some((s) => methodFor(s) === 'cash') && (
-                <p className="counter-note"> {t("Pay at the selected stalls to confirm your order. Preparation starts after payment.")} </p>
+                <p className="counter-note">
+                  {' '}
+                  {t(
+                    'Pay at the selected stalls to confirm your order. Preparation starts after payment.',
+                  )}{' '}
+                </p>
               )}
-              <button className="primary full" disabled={busy}> {t("Confirm order")}  · {price(cart.total_minor)}
+              <button className="primary full" disabled={busy}>
+                {' '}
+                {t('Confirm order')} · {price(cart.total_minor)}
               </button>
               <button
                 className="full"
                 type="button"
                 disabled={busy}
                 onClick={() => setConfirming(false)}
-              > {t("Back to cart")} </button>
+              >
+                {' '}
+                {t('Back to cart')}{' '}
+              </button>
             </form>
           ) : (
             <button
               className="primary full"
               disabled={busy || !ready}
               onClick={() => setConfirming(true)}
-            > {t("Place order")} </button>
+            >
+              {' '}
+              {t('Place order')}{' '}
+            </button>
           )}
         </>
       )}

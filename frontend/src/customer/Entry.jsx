@@ -1,3 +1,4 @@
+import { t } from './messages'
 import React, { useState } from 'react'
 import { ArrowRight, ScanLine } from 'lucide-react'
 import Feast from './Feast'
@@ -6,11 +7,11 @@ export default function Entry({ restart, busy }) {
   return (
     <main className="entry">
       <section className="poster">
-        <div className="kicker">Order & collect</div>
+        <div className="kicker"> {t('Order & collect')} </div>
         <h1>
-          Good food,
-          <br />
-          <em>one scan.</em>
+          {' '}
+          {t('Good food,')} <br />
+          <em> {t('one scan.')} </em>
         </h1>
         <Feast />
       </section>
@@ -28,27 +29,32 @@ export default function Entry({ restart, busy }) {
           }}
         >
           <ScanLine size={40} />
-          <h2>Find your menu</h2>
+          <h2> {t('Find your menu')} </h2>
           <p>
-            Scan the QR code at your table with your phone camera, or enter the
-            code below.
+            {' '}
+            {t(
+              'Scan the QR code at your table with your phone camera, or enter the code below.',
+            )}{' '}
           </p>
           <label>
-            Food court QR link or ID
+            {' '}
+            {t('Food court QR link or ID')}{' '}
             <input
               value={code}
               onChange={(e) => setCode(e.target.value)}
-              placeholder="Paste link or code"
+              placeholder={t('Paste link or code')}
               required
             />
           </label>
           <button className="primary full">
-            Continue <ArrowRight />
+            {' '}
+            {t('Continue')} <ArrowRight />
           </button>
         </form>
         {restart && (
           <button className="outline full" disabled={busy} onClick={restart}>
-            Start a new visit
+            {' '}
+            {t('Start a new visit')}{' '}
           </button>
         )}
       </section>

@@ -80,15 +80,29 @@ export default function Editor({ stall, save, busy }) {
     const data = new FormData(e.currentTarget)
     const price_minor = minorUnits(data.get('price'))
     const changes = {
-      translations:Object.fromEntries(['hi','gu'].map(k=>[k,{name:data.get(k+'Name'),description:data.get(k+'Desc')}])),extras:JSON.parse(data.get('extras')),minutes:Number(data.get('minutes'))||null,name: data.get('name').trim(),
+      translations: Object.fromEntries(
+        ['hi', 'gu'].map((k) => [
+          k,
+          { name: data.get(k + 'Name'), description: data.get(k + 'Desc') },
+        ]),
+      ),
+      extras: JSON.parse(data.get('extras')),
+      minutes: Number(data.get('minutes')) || null,
+      name: data.get('name').trim(),
       price_minor,
       description: data.get('description').trim() || null,
       category: data.get('category') || null,
       available: data.has('available'),
     }
-    const choices=data.getAll('prep')
-    if(choices.length||stall.diet||Object.keys(edit.preparations||{}).length)
-    changes.preparations=Object.fromEntries(choices.map(p=>[p,Number(minorUnits(data.get(p)||'0'))]))
+    const choices = data.getAll('prep')
+    if (
+      choices.length ||
+      stall.diet ||
+      Object.keys(edit.preparations || {}).length
+    )
+      changes.preparations = Object.fromEntries(
+        choices.map((p) => [p, Number(minorUnits(data.get(p) || '0'))]),
+      )
     if (edit.id)
       for (const key of Object.keys(changes))
         if (changes[key] === edit[key]) delete changes[key]
@@ -104,10 +118,69 @@ export default function Editor({ stall, save, busy }) {
     return (
       <form className="edit" onSubmit={submit}>
         <h2>{edit.id ? 'Edit item' : 'New menu item'}</h2>
-        <details><summary>Translations</summary>{['hi','gu'].map(k=><fieldset key={k}><legend>{k==='hi'?'Hindi':'Gujarati'}</legend><label>Name<input name={k+'Name'} defaultValue={edit.translations?.[k]?.name}/></label><label>Description<input name={k+'Desc'} defaultValue={edit.translations?.[k]?.description}/></label></fieldset>)}</details><Extras initial={edit.extras}/><label>Prep minutes (blank for default)<input name="minutes" type="number" min="1" max="240" defaultValue={edit.minutes}/></label><fieldset><legend>Preparations · extra charge (₹)</legend>
-{['Regular','Jain','Swaminarayan',...(stall.diet==='veg'?[]:['Non-Veg'])].map(p=><label key={p}><input type="checkbox" name="prep" value={p} defaultChecked={edit.preparations?.[p]!=null}/>{p}<input type="number" aria-label={p+' extra'} name={p} step="0.01" min="0" max="9999999" defaultValue={(edit.preparations?.[p]||0)/100}/></label>)}
-<small>Select Non-Veg alone, never with vegetarian options.</small></fieldset>
-<label>
+        <details>
+          <summary>Translations</summary>
+          {['hi', 'gu'].map((k) => (
+            <fieldset key={k}>
+              <legend>{k === 'hi' ? 'Hindi' : 'Gujarati'}</legend>
+              <label>
+                Name
+                <input
+                  name={k + 'Name'}
+                  defaultValue={edit.translations?.[k]?.name}
+                />
+              </label>
+              <label>
+                Description
+                <input
+                  name={k + 'Desc'}
+                  defaultValue={edit.translations?.[k]?.description}
+                />
+              </label>
+            </fieldset>
+          ))}
+        </details>
+        <Extras initial={edit.extras} />
+        <label>
+          Prep minutes (blank for default)
+          <input
+            name="minutes"
+            type="number"
+            min="1"
+            max="240"
+            defaultValue={edit.minutes}
+          />
+        </label>
+        <fieldset>
+          <legend>Preparations · extra charge (₹)</legend>
+          {[
+            'Regular',
+            'Jain',
+            'Swaminarayan',
+            ...(stall.diet === 'veg' ? [] : ['Non-Veg']),
+          ].map((p) => (
+            <label key={p}>
+              <input
+                type="checkbox"
+                name="prep"
+                value={p}
+                defaultChecked={edit.preparations?.[p] != null}
+              />
+              {p}
+              <input
+                type="number"
+                aria-label={p + ' extra'}
+                name={p}
+                step="0.01"
+                min="0"
+                max="9999999"
+                defaultValue={(edit.preparations?.[p] || 0) / 100}
+              />
+            </label>
+          ))}
+          <small>Select Non-Veg alone, never with vegetarian options.</small>
+        </fieldset>
+        <label>
           Item name
           <input
             required
@@ -229,19 +302,130 @@ export default function Editor({ stall, save, busy }) {
             <Category key={name} {...{ name, save, busy }} />
           ))}
         </article>
-        <form className="edit" onSubmit={e=>{e.preventDefault();const data=new FormData(e.target),get=k=>data.get(k)
-const week=Array.from({length:7},(_,day)=>({day,from:get('from'+day),to:get('to'+day)})).filter(d=>d.from||d.to)
-const pause=Number(get('pause'))
-save('kitchen','PUT',{minutes:+get('minutes'),capacity:+get('capacity'),delay:+get('delay'),week,mode:get('mode'),until:pause?new Date(Date.now()+(330+pause)*60000).toISOString().slice(0,16):get('until')||null})}}>
-<h3>Kitchen settings</h3>{[['minutes','Default minutes'],['capacity','Parallel dishes'],['delay','Extra minutes (set 0 to clear)']].map(([k,label])=><label key={k}>{label}<input name={k} type="number" required min={k==='delay'?0:1} max={k==='capacity'?100:240} defaultValue={stall.kitchen[k]}/></label>)}
-<label>Ordering<select name="mode" defaultValue={stall.kitchen.mode}><option>Open</option><option>Busy</option><option>Closed</option></select></label>
-<label>Pause orders<select name="pause"><option value="0">Resume or use custom time</option>{[15,30,60].map(n=><option key={n} value={n}>{n} minutes</option>)}</select></label>
-<label>Reopen at (IST)<input type="datetime-local" name="until"/></label>
-<p>{stall.kitchen.until&&'Last reopening set: '+stall.kitchen.until+' IST · '}Saving without a pause resumes the schedule.</p>
-<details><summary>Weekly hours · IST</summary><p>All blank = always open. Otherwise blank days are closed. An earlier end means overnight.</p>
-{['Sun','Mon','Tue','Wed','Thu','Fri','Sat'].map((d,i)=><div key={d}>{d}{['from','to'].map(k=><input key={k} aria-label={d+' '+k} type="time" name={k+i} defaultValue={stall.kitchen.week?.find(x=>x.day===i)?.[k]}/>)}</div>)}</details>
-<button disabled={busy}>Save kitchen</button></form>
-<details><summary>Recent reviews</summary>{stall.feedback.map(r=><form key={r.id} onSubmit={e=>{e.preventDefault();save('reviews/'+r.id,'PUT',{reply:new FormData(e.target).get('reply')})}}><p>{r.name} · {r.stars} ★ {r.comment}</p><input required aria-label="Reply" name="reply" maxLength={400} defaultValue={r.reply}/><button disabled={busy}>Reply</button></form>)}</details><LogoEditor {...{ stall, save, busy }} />
+        <form
+          className="edit"
+          onSubmit={(e) => {
+            e.preventDefault()
+            const data = new FormData(e.target),
+              get = (k) => data.get(k)
+            const week = Array.from({ length: 7 }, (_, day) => ({
+              day,
+              from: get('from' + day),
+              to: get('to' + day),
+            })).filter((d) => d.from || d.to)
+            const pause = Number(get('pause'))
+            save('kitchen', 'PUT', {
+              minutes: +get('minutes'),
+              capacity: +get('capacity'),
+              delay: +get('delay'),
+              week,
+              mode: get('mode'),
+              until: pause
+                ? new Date(Date.now() + (330 + pause) * 60000)
+                    .toISOString()
+                    .slice(0, 16)
+                : get('until') || null,
+            })
+          }}
+        >
+          <h3>Kitchen settings</h3>
+          {[
+            ['minutes', 'Default minutes'],
+            ['capacity', 'Parallel dishes'],
+            ['delay', 'Extra minutes (set 0 to clear)'],
+          ].map(([k, label]) => (
+            <label key={k}>
+              {label}
+              <input
+                name={k}
+                type="number"
+                required
+                min={k === 'delay' ? 0 : 1}
+                max={k === 'capacity' ? 100 : 240}
+                defaultValue={stall.kitchen[k]}
+              />
+            </label>
+          ))}
+          <label>
+            Ordering
+            <select name="mode" defaultValue={stall.kitchen.mode}>
+              <option>Open</option>
+              <option>Busy</option>
+              <option>Closed</option>
+            </select>
+          </label>
+          <label>
+            Pause orders
+            <select name="pause">
+              <option value="0">Resume or use custom time</option>
+              {[15, 30, 60].map((n) => (
+                <option key={n} value={n}>
+                  {n} minutes
+                </option>
+              ))}
+            </select>
+          </label>
+          <label>
+            Reopen at (IST)
+            <input type="datetime-local" name="until" />
+          </label>
+          <p>
+            {stall.kitchen.until &&
+              'Last reopening set: ' + stall.kitchen.until + ' IST · '}
+            Saving without a pause resumes the schedule.
+          </p>
+          <details>
+            <summary>Weekly hours · IST</summary>
+            <p>
+              All blank = always open. Otherwise blank days are closed. An
+              earlier end means overnight.
+            </p>
+            {['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'].map((d, i) => (
+              <div key={d}>
+                {d}
+                {['from', 'to'].map((k) => (
+                  <input
+                    key={k}
+                    aria-label={d + ' ' + k}
+                    type="time"
+                    name={k + i}
+                    defaultValue={
+                      stall.kitchen.week?.find((x) => x.day === i)?.[k]
+                    }
+                  />
+                ))}
+              </div>
+            ))}
+          </details>
+          <button disabled={busy}>Save kitchen</button>
+        </form>
+        <details>
+          <summary>Recent reviews</summary>
+          {stall.feedback.map((r) => (
+            <form
+              key={r.id}
+              onSubmit={(e) => {
+                e.preventDefault()
+                save('reviews/' + r.id, 'PUT', {
+                  reply: new FormData(e.target).get('reply'),
+                })
+              }}
+            >
+              <p>
+                {r.name} · {r.stars} ★ {r.comment}
+              </p>
+              <input
+                required
+                aria-label="Reply"
+                name="reply"
+                maxLength={400}
+                defaultValue={r.reply}
+              />
+              <button disabled={busy}>Reply</button>
+            </form>
+          ))}
+        </details>
+        <LogoEditor {...{ stall, save, busy }} />
       </section>
     </div>
   )

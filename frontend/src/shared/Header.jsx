@@ -1,4 +1,4 @@
-import { t,language,selectLanguage } from '../customer/messages'
+import { t, language, selectLanguage } from '../customer/messages'
 import React from 'react'
 import { ConciergeBell, LogOut } from 'lucide-react'
 
@@ -52,7 +52,7 @@ export default function Header({
       {error && (
         <div role="alert" className="wrap alert">
           {error}
-          <button onClick={onDismiss}> {t("Dismiss")} </button>
+          <button onClick={onDismiss}> {t('Dismiss')} </button>
         </div>
       )}
     </>

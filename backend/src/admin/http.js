@@ -57,9 +57,12 @@ export async function courtAdmin(pool, req, path) {
     (path === '/api/admin/court' && req.method === 'PATCH') ||
     (path === '/api/admin/stalls' && req.method === 'POST')
   ) {
-    const { name,diet } = await jsonBody(req)
-    if(req.method==='PATCH' && ['veg','mixed'].includes(diet)){
-      await pool.query("SELECT ordering.manage_court($1,'diet',NULL,$2)",[hash,diet])
+    const { name, diet } = await jsonBody(req)
+    if (req.method === 'PATCH' && ['veg', 'mixed'].includes(diet)) {
+      await pool.query("SELECT ordering.manage_court($1,'diet',NULL,$2)", [
+        hash,
+        diet,
+      ])
       return directory()
     }
     if (

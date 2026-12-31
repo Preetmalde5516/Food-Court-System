@@ -183,11 +183,146 @@
   border-radius: 10px;
 }
 
-.bill{width:min(94vw,480px);max-height:90dvh;overflow:auto;overflow-wrap:anywhere;border:0;border-radius:1rem;color:inherit;padding:1.4rem}
-dialog::backdrop{background:#123c3466}
-@media print{
- body:has(.bill[open]) *{visibility:hidden}
- body .bill[open],body .bill[open] section,body .bill[open] section *{visibility:visible}
- body .bill[open]{position:absolute;inset:0 auto auto 0;width:100%;max-height:none;overflow:visible}
- .bill button{display:none}
+.bill {
+  width: min(94vw, 480px);
+  max-height: 90dvh;
+  overflow: auto;
+  overflow-wrap: anywhere;
+  border: 0;
+  border-radius: 1rem;
+  color: inherit;
+  padding: 1.4rem;
+}
+dialog::backdrop {
+  background: #123c3466;
+}
+@media print {
+  body:has(.bill[open]) * {
+    visibility: hidden;
+  }
+  body .bill[open],
+  body .bill[open] section,
+  body .bill[open] section * {
+    visibility: visible;
+  }
+  body .bill[open] {
+    position: absolute;
+    inset: 0 auto auto 0;
+    width: 100%;
+    max-height: none;
+    overflow: visible;
+  }
+  .bill button {
+    display: none;
+  }
+}
+
+.content .grid article {
+  position: relative;
+}
+.heart {
+  position: absolute;
+  right: 10px;
+  top: 10px;
+  font-size: 24px;
+  line-height: 1;
+  padding: 8px 12px;
+}
+.heart[aria-pressed='true'],
+.nonveg {
+  color: var(--warning-text);
+}
+.vegetarian {
+  color: var(--ready);
+}
+.content .grid h3 {
+  padding-right: 42px;
+}
+.diet-filters,
+.prep-line {
+  display: flex;
+  gap: 6px;
+  flex-wrap: wrap;
+  margin-top: 14px;
+}
+.prep-line {
+  border-top: 1px dashed var(--line);
+  padding-top: 10px;
+}
+.prep-line strong {
+  margin-right: auto;
+}
+.prep-line button:not(.quantity button),
+.diet-filters button:not(.primary) {
+  background: var(--mint);
+}
+.content fieldset,
+.edit fieldset {
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  margin: 12px 0;
+  min-width: 0;
+}
+.content input[type='checkbox'],
+.edit input[type='checkbox'] {
+  width: 20px;
+  height: 20px;
+  vertical-align: middle;
+  accent-color: var(--ink);
+  margin: 8px;
+}
+.content dialog {
+  background: var(--paper);
+  padding: 20px;
+}
+.content summary {
+  cursor: pointer;
+  padding: 8px 0;
+}
+.content [aria-label='Order totals'] {
+  padding: 16px;
+  background: var(--mint);
+  border-radius: 16px;
+}
+.content [aria-label='Order totals'] .row {
+  margin-top: 8px;
+}
+.content article .stall-logo {
+  width: 52px;
+  height: 52px;
+}
+.content .storefront .stall-logo {
+  width: 78px;
+  height: 78px;
+}
+.content .line small {
+  display: block;
+}
+.content .row:has(.stage-ready),
+.content .row:has(.badge) {
+  flex-wrap: wrap;
+}
+.content article h2 {
+  font-size: clamp(26px, 5vw, 36px);
+}
+@media (max-width: 520px) {
+  .content dialog:not(.bill) {
+    position: fixed;
+    inset: auto 0 0;
+    margin: 0 auto;
+    border-radius: 18px 18px 0 0 !important;
+  }
+  .content .row.line {
+    flex-wrap: wrap;
+  }
+  .content .grid article {
+    padding: 16px;
+  }
+  .content .prep-line strong {
+    flex-basis: 100%;
+  }
+  .content h1,
+  .content h2 {
+    line-height: 1.25;
+  }
 }

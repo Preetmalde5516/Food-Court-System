@@ -1,4 +1,4 @@
-import { t,language,selectLanguage } from './messages'
+import { t, language, selectLanguage } from './messages'
 import React, { useEffect, useState } from 'react'
 import Header from '../shared/Header'
 import { useAction } from '../shared/useAction'
@@ -8,17 +8,17 @@ import { money } from '../shared/money'
 import Entry from './Entry'
 import Stalls from './Stalls'
 import Menu from './ordering/Menu'
-import {hasInvite} from './ordering/Group'
+import { hasInvite } from './ordering/Group'
 import Cart from './ordering/Cart'
 import Orders from './ordering/Orders'
 
 const qr = new URLSearchParams(location.search).get('qr') || __DEMO_QR__
 const current = 'visits/current'
 export default function Customer() {
-  const [vibrate,enable]=useState(false)
-  const notified=React.useRef(new Set())
-  const [locale,switchTo]=useState(language)
-  const [group,setGroup]=useState(null)
+  const [vibrate, enable] = useState(false)
+  const notified = React.useRef(new Set())
+  const [locale, switchTo] = useState(language)
+  const [group, setGroup] = useState(null)
   const [stalls, setStalls] = useState([])
   const [selected, setSelected] = useState('')
   const [visit, setVisit] = useState(),
@@ -37,7 +37,8 @@ export default function Customer() {
   )
   function reset(stall = '') {
     setSelected(stall)
-    setGroup(null);setStalls([])
+    setGroup(null)
+    setStalls([])
     setVisit(null)
     setMenu([])
     setCart({ stalls: [] })
@@ -59,7 +60,8 @@ export default function Customer() {
     }
     if (selected && !directory.some((s) => s.stall_id === selected))
       setSelected('')
-    setCart(basket);setGroup(await api('group'))
+    setCart(basket)
+    setGroup(await api('group'))
   }
   async function load() {
     let existing = await api(current).catch((e) => {
@@ -72,7 +74,8 @@ export default function Customer() {
       existing = await api(current)
     }
     if (existing) {
-      setVisit(existing);if(hasInvite())setPage('Cart')
+      setVisit(existing)
+      if (hasInvite()) setPage('Cart')
       await refreshMenu()
     }
   }
@@ -81,17 +84,34 @@ export default function Customer() {
   }, [])
   useEffect(() => {
     if (!visit) return
-    let stopped=false,timer,running=false,again=false,live=false
-    const events=typeof EventSource==='function'?new EventSource('/api/events'):null
-    if(events){
-      events.onmessage=()=>{live=true;poll()}
-      events.onerror=()=>{live=false;poll()}
-      events.addEventListener('expired',()=>{events.close();reset()})
+    let stopped = false,
+      timer,
+      running = false,
+      again = false,
+      live = false
+    const events =
+      typeof EventSource === 'function' ? new EventSource('/api/events') : null
+    if (events) {
+      events.onmessage = () => {
+        live = true
+        poll()
+      }
+      events.onerror = () => {
+        live = false
+        poll()
+      }
+      events.addEventListener('expired', () => {
+        events.close()
+        reset()
+      })
     }
     async function poll() {
-      if(stopped)return
-      if(running){again=true;return}
-      running=true
+      if (stopped) return
+      if (running) {
+        again = true
+        return
+      }
+      running = true
       clearTimeout(timer)
       try {
         const [history, inbox] = await Promise.all([
@@ -101,12 +121,25 @@ export default function Customer() {
         if (!stopped) {
           setOrders(history.orders)
           setFeed(inbox)
-          for(const n of inbox.notifications){
-           if(vibrate&&!n.read_at&&!notified.current.has(n.pickup_reference))navigator.vibrate?.(200)
-           notified.current.add(n.pickup_reference)
+          for (const n of inbox.notifications) {
+            if (
+              vibrate &&
+              !n.read_at &&
+              !notified.current.has(n.pickup_reference)
+            )
+              navigator.vibrate?.(200)
+            notified.current.add(n.pickup_reference)
           }
-          const directory=await api('stalls')
-          if(!stopped)setStalls(directory)
+          const directory = await api('stalls')
+          if (!stopped)
+            setStalls((previous) =>
+              directory.map((s) => ({
+                ...s,
+                service:
+                  previous.find((x) => x.stall_id === s.stall_id)?.service ??
+                  s.service,
+              })),
+            )
         }
       } catch (e) {
         if (!stopped) {
@@ -114,16 +147,17 @@ export default function Customer() {
           setError(e.message)
         }
       }
-      running=false
-      if (!stopped) timer=setTimeout(poll,again?0:live?45000:10000)
-      again=false
+      running = false
+      if (!stopped) timer = setTimeout(poll, again ? 0 : live ? 45000 : 10000)
+      again = false
     }
     poll()
     return () => {
-      events?.close();stopped = true
+      events?.close()
+      stopped = true
       clearTimeout(timer)
     }
-  }, [visit, page,vibrate])
+  }, [visit, page, vibrate])
   const count = cart.stalls
     .flatMap((s) => s.items)
     .reduce((n, i) => n + i.quantity, 0)
@@ -131,14 +165,20 @@ export default function Customer() {
     run(async () => {
       const body = quantity
         ? {
-            quantity,selections:item.selections,note:item.note,
+            quantity,
+            selections: item.selections,
+            note: item.note,
             price_minor: item.current_minor ?? item.price_minor,
             currency: visit.currency,
           }
         : undefined
       setCart(
         await api(
-          'cart/items/' + item.item_id+'?preparation='+encodeURIComponent(item.preparation||'')+(item.line_id?'&line='+item.line_id:''),
+          'cart/items/' +
+            item.item_id +
+            '?preparation=' +
+            encodeURIComponent(item.preparation || '') +
+            (item.line_id ? '&line=' + item.line_id : ''),
           quantity ? 'PUT' : 'DELETE',
           body,
         ),
@@ -174,7 +214,8 @@ export default function Customer() {
       sessionStorage.removeItem('checkoutKey')
       setCart({ stalls: [] })
       setVisit((v) => ({ ...v, customer_name: contact.name.trim() }))
-      setGroup(null);setOrders(receipt.orders)
+      setGroup(null)
+      setOrders(receipt.orders)
       setPage('Orders')
     })
   const open = (p) => {
@@ -205,7 +246,9 @@ export default function Customer() {
         onExit={() => {
           if (
             confirm(
-              'End this visit? You will lose access to your cart and orders on this device.',
+              t(
+                'End this visit? You will lose access to your cart and orders on this device.',
+              ),
             )
           )
             run(async () => {
@@ -215,9 +258,23 @@ export default function Customer() {
             })
         }}
       />
-      <div className="wrap"><select style={{width:'auto'}} aria-label="Language" value={locale} onChange={e=>{selectLanguage(e.target.value);switchTo(language)}}><option value="en">English</option><option value="hi">हिन्दी</option><option value="gu">ગુજરાતી</option></select></div>
-{loading ? (
-        <p className="wrap">Opening food court…</p>
+      <div className="wrap">
+        <select
+          style={{ width: 'auto' }}
+          aria-label="Language"
+          value={locale}
+          onChange={(e) => {
+            selectLanguage(e.target.value)
+            switchTo(language)
+          }}
+        >
+          <option value="en">English</option>
+          <option value="hi">हिन्दी</option>
+          <option value="gu">ગુજરાતી</option>
+        </select>
+      </div>
+      {loading ? (
+        <p className="wrap">{t('Opening food court…')}</p>
       ) : !visit ? (
         <Entry restart={qr ? () => run(load) : null} busy={busy} />
       ) : (
@@ -238,12 +295,30 @@ export default function Customer() {
               key={activeStall.stall_id}
               back={() => open('Stalls')}
               stall={activeStall}
-              {...{ change,cart,busy }} menu={menu.map(i=>({...i,item_name:i.translations?.[language]?.name||i.item_name,description:i.translations?.[language]?.description||i.description}))}
+              {...{ change, cart, busy }}
+              menu={menu.map((i) => ({
+                ...i,
+                item_name: i.translations?.[language]?.name || i.item_name,
+                description:
+                  i.translations?.[language]?.description || i.description,
+              }))}
             />
           )}
           {page === 'Cart' && (
             <Cart
-              {...{ cart, change, checkout, busy, open, stalls, choose,group,run }} qr={qr||localStorage.getItem('courtQR')} refresh={()=>refreshMenu(true)}
+              {...{
+                cart,
+                change,
+                checkout,
+                busy,
+                open,
+                stalls,
+                choose,
+                group,
+                run,
+              }}
+              qr={qr || localStorage.getItem('courtQR')}
+              refresh={() => refreshMenu(true)}
               clear={() =>
                 run(async () => {
                   setCart(await api('cart', 'DELETE'))
@@ -253,21 +328,45 @@ export default function Customer() {
             />
           )}
           {page === 'Orders' && (
-            <Orders court={visit.court_name}
+            <Orders
+              court={visit.court_name}
               {...{ orders, run, busy, open }}
               refresh={async () => setOrders((await api('orders')).orders)}
             />
           )}
           {page === 'Alerts' && (
             <>
-              {navigator.vibrate&&<label><input type="checkbox" checked={vibrate} onChange={e=>enable(e.target.checked)}/>{t('Ready alerts')}</label>}<h1> {t("Pickup alerts")} </h1>
+              {navigator.vibrate && (
+                <label>
+                  <input
+                    type="checkbox"
+                    checked={vibrate}
+                    onChange={(e) => enable(e.target.checked)}
+                  />
+                  {t('Ready alerts')}
+                </label>
+              )}
+              <h1> {t('Pickup alerts')} </h1>
               {!feed.notifications.length && (
-                <p> {t("When a stall marks your order ready, you’ll see it here.")} </p>
+                <p>
+                  {' '}
+                  {t(
+                    'When a stall marks your order ready, you’ll see it here.',
+                  )}{' '}
+                </p>
               )}
               {feed.notifications.map((n) => (
                 <article key={n.pickup_reference}>
                   <h3>{n.stall_name}</h3>
-                  <p>{language==='en'?n.message:n.token+' · '+t(n.stage)+' · '+n.pickup_reference}</p>
+                  <p>
+                    {language === 'en'
+                      ? n.message
+                      : n.token +
+                        ' · ' +
+                        t(n.stage) +
+                        ' · ' +
+                        n.pickup_reference}
+                  </p>
                   {!n.read_at && (
                     <button
                       className="outline"
@@ -281,7 +380,10 @@ export default function Customer() {
                           setFeed(await api('notifications'))
                         })
                       }
-                    > {t("Mark as read")} </button>
+                    >
+                      {' '}
+                      {t('Mark as read')}{' '}
+                    </button>
                   )}
                 </article>
               ))}
@@ -293,7 +395,7 @@ export default function Customer() {
               disabled={busy}
               onClick={() => open('Cart')}
             >
-              <ShoppingBag /> {t("View cart")}  · {count}{' '}
+              <ShoppingBag /> {t('View cart')} · {count}{' '}
               <span>{money(cart.total_minor, cart.currency)}</span>
             </button>
           )}
