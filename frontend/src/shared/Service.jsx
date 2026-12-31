@@ -1,3 +1,4 @@
+import { t,language,selectLanguage } from '../customer/messages'
 import React from 'react'
 import { Utensils, ShoppingBag } from 'lucide-react'
 export const choices = { dine_in: 'Dine in', take_away: 'Take away' }
@@ -18,7 +19,7 @@ export function ServiceOptions({ stall, choose, busy }) {
             onClick={() => choose(stall, code)}
           >
             <Icon />
-            {label}
+            {t(label)}
           </button>
         )
       })}
@@ -27,6 +28,6 @@ export function ServiceOptions({ stall, choose, busy }) {
 }
 export function ServiceLabel({ service }) {
   return choices[service] ? (
-    <span className="badge service-label">{choices[service]}</span>
+    <span className="badge service-label">{t(choices[service])}</span>
   ) : null
 }

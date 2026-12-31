@@ -9,7 +9,7 @@ function label(value, limit = 100) {
 }
 
 function itemFields(body, creating) {
-  const allowed = ['name','category','description','price_minor','available','preparations','minutes','extras']
+  const allowed = ['name','category','description','price_minor','available','preparations','minutes','extras','translations']
   if (!Object.keys(body).length || Object.keys(body).some(k => !allowed.includes(k))) {
     throw new RequestError(400, 'Invalid menu fields')
   }
@@ -24,6 +24,7 @@ function itemFields(body, creating) {
       throw new RequestError(400, 'Invalid price_minor')
     }
   }
+  if('translations' in body&&(!body.translations||Object.entries(body.translations).some(([lang,x])=>!['hi','gu'].includes(lang)||typeof x?.name!=='string'||typeof x.description!=='string'||x.name.length>160||x.description.length>1000)))throw new RequestError(400,'Invalid translations')
   if('extras' in body){
  const list=(a,max)=>Array.isArray(a)&&a.length<=max&&new Set(a.map(x=>x?.name)).size===a.length&&a.every(x=>typeof x?.name==='string'&&x.name.trim()&&x.name.length<=50)
  if(!list(body.extras,10)||body.extras.some(g=>!list(g.options,20)||!Number.isInteger(g.min)||!Number.isInteger(g.max)||g.min<0||g.max<1||g.min>g.max||g.max>g.options.length||g.options.some(x=>typeof x.available!=='boolean'||!Number.isInteger(x.price)||x.price<0||x.price>99999999)))throw new RequestError(400,'Check option names, prices and selection limits')
@@ -39,7 +40,7 @@ export async function guestMenu(db, token, url) {
   const search = params.get('q')?.trim() || null
   if ([category,search].some(v => v?.includes('\0'))) throw new RequestError(400, 'Invalid filter')
   const { rows } = await db.query(`
-    SELECT a.*,z.extras,d.minutes,preparations,ordering.diet(stall_id) AS diet FROM ordering.menu($1) a JOIN ordering.options($1) x ON x.id=a.item_id JOIN ordering.durations($1) d ON d.id=a.item_id JOIN ordering.addons($1) z ON z.id=a.item_id
+    SELECT a.*,l.translations,z.extras,d.minutes,preparations,ordering.diet(stall_id) AS diet FROM ordering.menu($1) a JOIN ordering.options($1) x ON x.id=a.item_id JOIN ordering.durations($1) d ON d.id=a.item_id JOIN ordering.addons($1) z ON z.id=a.item_id JOIN ordering.translations($1) l ON l.id=a.item_id
     WHERE ($2::uuid IS NULL OR stall_id=$2) AND ($3::text IS NULL OR category=$3)
       AND ($4::text IS NULL OR strpos(lower(item_name),lower($4))>0)
     ORDER BY stall_name,item_name,item_id`, [token,stall,category,search])

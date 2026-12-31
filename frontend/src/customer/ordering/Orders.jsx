@@ -1,3 +1,4 @@
+import { t,language,selectLanguage } from '../messages'
 import Wait from '../Wait'
 import React from 'react'
 import { Stage, ReceiptLines, PickupReference } from '../../shared/Receipt'
@@ -7,13 +8,11 @@ import { ServiceLabel } from '../../shared/Service'
 export default function Orders({ orders, run, refresh, busy, open }) {
   return (
     <>
-      <h1>Your orders</h1>
+      <h1> {t("Your orders")} </h1>
       {!orders.length && (
         <>
-          <p>No orders yet.</p>
-          <button className="outline" onClick={() => open('Stalls')}>
-            Browse stalls
-          </button>
+          <p> {t("No orders yet.")} </p>
+          <button className="outline" onClick={() => open('Stalls')}> {t("Browse stalls")} </button>
         </>
       )}
       {orders.map((o) => (
@@ -28,19 +27,19 @@ export default function Orders({ orders, run, refresh, busy, open }) {
             <strong>{money(o.total_minor, o.currency)}</strong>
             <span>
               {o.payment_method === 'upi'
-                ? 'Direct UPI'
+                ? t('Direct UPI')
                 : o.payment_method === 'cash'
-                  ? 'Cash'
-                  : 'Online'}{' '}
-              · {o.payment_status}
+                  ? t('Cash')
+                  : t('Online')}{' '}
+              · {t(o.payment_status)}
             </span>
           </div>
           {o.token&&<h2>{o.token}</h2>}<PickupReference id={o.order_id} />
-{o.stage==='ready'&&o.payment_status==='paid'&&<details><summary>Write or edit a review</summary>
+{o.stage==='ready'&&o.payment_status==='paid'&&<details><summary> {t("Write or edit a review")} </summary>
 <form onSubmit={e=>{e.preventDefault();const data=new FormData(e.target),out=e.target.querySelector('output');run(async()=>{await api('reviews','PUT',{order_id:o.order_id,item_id:data.get('dish')||null,stars:+data.get('stars'),comment:data.get('comment')});out.textContent='Review saved'})}}>
 <select aria-label="Rate" name="dish"><option value="">Stall</option>{[...new Map(o.items.map(i=>[i.item_id,i.name]))].map(([id,name])=><option key={id} value={id}>{name}</option>)}</select>
-<select required name="stars" aria-label="Stars"><option value="">Choose stars</option>{[1,2,3,4,5].map(n=><option key={n} value={n}>{n} ★</option>)}</select>
-<input name="comment" maxLength={400} placeholder="Public review · avoid personal details"/><button disabled={busy}>Save review</button><output/></form></details>}
+<select required name="stars" aria-label="Stars"><option value=""> {t("Choose stars")} </option>{[1,2,3,4,5].map(n=><option key={n} value={n}>{n} ★</option>)}</select>
+<input name="comment" maxLength={400} placeholder="Public review · avoid personal details"/><button disabled={busy}> {t("Save review")} </button><output/></form></details>}
           {o.payment_status === 'failed' && (
             <button
               className="outline"
@@ -51,22 +50,15 @@ export default function Orders({ orders, run, refresh, busy, open }) {
                   await refresh()
                 })
               }
-            >
-              Retry payment
-            </button>
+            > {t("Retry payment")} </button>
           )}
           {o.payment_status === 'pending' && o.payment_method === 'cash' && (
             <p className="counter-note">
-              Pay {money(o.total_minor, o.currency)} at {o.stall_name} to
-              confirm your order. Show your pickup reference and pay by cash or
-              direct UPI.
+              {language==='en'?'Pay '+money(o.total_minor,o.currency)+' at '+o.stall_name+' to confirm your order. Show your pickup reference and pay by cash or direct UPI.':t('Pay at the stall to confirm your order.')}
             </p>
           )}
           {o.payment_status === 'pending' && o.payment_method !== 'cash' && (
-            <p>
-              Online payment isn’t connected yet. Preparation starts after
-              payment is confirmed.
-            </p>
+            <p> {t("Online payment isn’t connected yet. Preparation starts after payment is confirmed.")} </p>
           )}
         </article>
       ))}

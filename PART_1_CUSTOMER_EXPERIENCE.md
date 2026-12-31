@@ -9,7 +9,7 @@ Work in order. Each row tracks SQL, API, UI, tests and remaining work. Use dispo
 - [x] 5. Add-ons — 022 · SQL/API/UI. Owner item extras in display order, min/max, available and price in paise. PUT cart/items/:id?preparation=…&line=… with selections and note. 14 backend and 5 browser passed; modal-specific browser coverage pending.
 - [x] 6. Reviews — 023 · PUT reviews with order_id, optional item_id, stars, comment; PUT owner/stalls/:id/reviews/:id reply. Eligibility and edit tested; latest 100 owner responses available. Browser review flow untested.
 - [x] 7. Favourites — Frontend only, local UUID list per globally unique stall. Heart → leave → reopen → Favourites tested. Removed dishes omitted. Five browser tests passed.
-- [ ] 8. Languages — pending SQL/API/UI/tests
+- [x] 8. Languages — 024 · SQL/API/UI optional item translations, English fallback. Browser language switching passed, 14 backend + 5 UI. Some validation, entry and secondary strings still English.
 - [ ] 9. Receipts — pending SQL/API/UI/tests
 - [ ] 10. Live updates — pending SQL/API/UI/tests
 - [ ] 11. Tracking — pending SQL/API/UI/tests

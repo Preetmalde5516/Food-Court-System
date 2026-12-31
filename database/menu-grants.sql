@@ -9,3 +9,4 @@ GRANT EXECUTE ON FUNCTION ordering.diet(uuid),ordering.classify(uuid,jsonb) TO :
 GRANT EXECUTE ON FUNCTION ordering.kitchen(uuid,jsonb),ordering.item_time(uuid,int) TO :"owner_api";
 GRANT EXECUTE ON FUNCTION ordering.extras(uuid,jsonb) TO :"owner_api";
 GRANT EXECUTE ON FUNCTION ordering.feedback(),ordering.respond(uuid,text) TO :"owner_api";
+GRANT EXECUTE ON FUNCTION ordering.translate_item(uuid,jsonb) TO :"owner_api";

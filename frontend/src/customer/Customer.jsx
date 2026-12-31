@@ -1,3 +1,4 @@
+import { t,language,selectLanguage } from './messages'
 import React, { useEffect, useState } from 'react'
 import Header from '../shared/Header'
 import { useAction } from '../shared/useAction'
@@ -13,6 +14,7 @@ import Orders from './ordering/Orders'
 const qr = new URLSearchParams(location.search).get('qr') || __DEMO_QR__
 const current = 'visits/current'
 export default function Customer() {
+  const [locale,switchTo]=useState(language)
   const [stalls, setStalls] = useState([])
   const [selected, setSelected] = useState('')
   const [visit, setVisit] = useState(),
@@ -176,7 +178,7 @@ export default function Customer() {
         active={page}
         onSelect={open}
         busy={busy}
-        error={error}
+        error={t(error)}
         onDismiss={() => setError('')}
         exitLabel="End visit"
         onExit={() => {
@@ -192,7 +194,8 @@ export default function Customer() {
             })
         }}
       />
-      {loading ? (
+      <div className="wrap"><select style={{width:'auto'}} aria-label="Language" value={locale} onChange={e=>{selectLanguage(e.target.value);switchTo(language)}}><option value="en">English</option><option value="hi">हिन्दी</option><option value="gu">ગુજરાતી</option></select></div>
+{loading ? (
         <p className="wrap">Opening food court…</p>
       ) : !visit ? (
         <Entry restart={qr ? () => run(load) : null} busy={busy} />
@@ -214,7 +217,7 @@ export default function Customer() {
               key={activeStall.stall_id}
               back={() => open('Stalls')}
               stall={activeStall}
-              {...{ menu, change, cart, busy }}
+              {...{ change,cart,busy }} menu={menu.map(i=>({...i,item_name:i.translations?.[language]?.name||i.item_name,description:i.translations?.[language]?.description||i.description}))}
             />
           )}
           {page === 'Cart' && (
@@ -236,14 +239,14 @@ export default function Customer() {
           )}
           {page === 'Alerts' && (
             <>
-              <h1>Pickup alerts</h1>
+              <h1> {t("Pickup alerts")} </h1>
               {!feed.notifications.length && (
-                <p>When a stall marks your order ready, you’ll see it here.</p>
+                <p> {t("When a stall marks your order ready, you’ll see it here.")} </p>
               )}
               {feed.notifications.map((n) => (
                 <article key={n.pickup_reference}>
                   <h3>{n.stall_name}</h3>
-                  <p>{n.message}</p>
+                  <p>{language==='en'?n.message:n.token+' · '+t(n.stage)+' · '+n.pickup_reference}</p>
                   {!n.read_at && (
                     <button
                       className="outline"
@@ -257,9 +260,7 @@ export default function Customer() {
                           setFeed(await api('notifications'))
                         })
                       }
-                    >
-                      Mark as read
-                    </button>
+                    > {t("Mark as read")} </button>
                   )}
                 </article>
               ))}
@@ -271,7 +272,7 @@ export default function Customer() {
               disabled={busy}
               onClick={() => open('Cart')}
             >
-              <ShoppingBag /> View cart · {count}{' '}
+              <ShoppingBag /> {t("View cart")}  · {count}{' '}
               <span>{money(cart.total_minor, cart.currency)}</span>
             </button>
           )}

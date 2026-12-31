@@ -48,5 +48,5 @@ export async function saveItem(db, stall, id, changes) {
     [stall,id,item.name,item.category,item.description,item.price_minor,item.available])
   if (!saved.id) throw new RequestError(404, 'Item not found')
   if('preparations' in changes) await db.query('SELECT ordering.classify($1,$2)',[saved.id,JSON.stringify(changes.preparations)])
-  if('minutes' in changes) await db.query('SELECT ordering.item_time($1,$2)',[saved.id,changes.minutes]);if('extras' in changes)await db.query('SELECT ordering.extras($1,$2)',[saved.id,JSON.stringify(changes.extras)]);return get(saved.id)
+  if('minutes' in changes) await db.query('SELECT ordering.item_time($1,$2)',[saved.id,changes.minutes]);if('extras' in changes)await db.query('SELECT ordering.extras($1,$2)',[saved.id,JSON.stringify(changes.extras)]);if('translations' in changes)await db.query('SELECT ordering.translate_item($1,$2)',[saved.id,changes.translations]);return get(saved.id)
 }

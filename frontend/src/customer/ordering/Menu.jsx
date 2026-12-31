@@ -1,3 +1,4 @@
+import { t,language,selectLanguage } from '../messages'
 import Wait from '../Wait'
 import Customize from './Customize'
 import React, { useState } from 'react'
@@ -24,14 +25,14 @@ export function Quantity({ quantity, change, item, busy }) {
         disabled={busy}
         onClick={() => change(item, quantity + 1)}
       >
-        {!quantity && 'Add'}
+        {!quantity && t('Add')}
         <Plus />
       </button>
     </div>
   )
 }
 function Rating({data}){
-return data?<details><summary>★ {data.average} ({data.count})</summary>{data.recent.map((r,i)=><p key={i}>{r.stars} ★ {r.comment} {r.reply&&<small>Owner: {r.reply}</small>}</p>)}</details>:<small>No ratings yet</small>
+return data?<details><summary>★ {data.average} ({data.count})</summary>{data.recent.map((r,i)=><p key={i}>{r.stars} ★ {r.comment} {r.reply&&<small>Owner: {r.reply}</small>}</p>)}</details>:<small> {t("No ratings yet")} </small>
 }
 export default function Menu({ menu, stall, cart, change, busy, back }) {
   const [query, setQuery] = useState(''),
@@ -61,24 +62,22 @@ export default function Menu({ menu, stall, cart, change, busy, back }) {
     <>
       <div className="row">
         <button onClick={back} disabled={busy}>
-          <ArrowLeft />
-          All stalls
-        </button>
+          <ArrowLeft /> {t("All stalls")} </button>
         <ServiceLabel service={stall.service} />
       </div>
       <h1>{stall.stall_name}</h1><Rating data={menu[0]?.stallRating}/>
-      {veg&&<small>100% Vegetarian</small>}
-<div style={{display:'flex',gap:6,flexWrap:'wrap'}}>{filters.map(p=><button key={p} aria-pressed={filter===p} className={filter===p?'primary':''} onClick={()=>{setFilter(p);sessionStorage.setItem('filter:'+stall.stall_id,p)}}>{p}</button>)}<button onClick={()=>{setQuery('');setCategory('');setFilter('All');sessionStorage.removeItem('filter:'+stall.stall_id)}}>Clear filters</button></div>
-<button aria-pressed={only} onClick={()=>show(!only)}>{only?'All dishes':'Favourites'}</button>
-{only&&saved.length>0&&<button onClick={()=>confirm('Clear favourites for this stall?')&&remember([])}>Clear favourites</button>}
-{only&&!visible.length&&<p>No available favourites match.</p>}
+      {veg&&<small> {t("100% Vegetarian")} </small>}
+<div style={{display:'flex',gap:6,flexWrap:'wrap'}}>{filters.map(p=><button key={p} aria-pressed={filter===p} className={filter===p?'primary':''} onClick={()=>{setFilter(p);sessionStorage.setItem('filter:'+stall.stall_id,p)}}>{t(p)}</button>)}<button onClick={()=>{setQuery('');setCategory('');setFilter('All');sessionStorage.removeItem('filter:'+stall.stall_id)}}> {t("Clear filters")} </button></div>
+<button aria-pressed={only} onClick={()=>show(!only)}>{t(only?'All dishes':'Favourites')}</button>
+{only&&saved.length>0&&<button onClick={()=>confirm('Clear favourites for this stall?')&&remember([])}> {t("Clear favourites")} </button>}
+{only&&!visible.length&&<p> {t("No available favourites match.")} </p>}
 <div className="filters">
         <div className="input">
           <Search />
           <input
             type="search"
             aria-label="Search menu"
-            placeholder="Search this menu"
+            placeholder={t("Search this menu")}
             value={query}
             onChange={(e) => setQuery(e.target.value)}
           />
@@ -89,7 +88,7 @@ export default function Menu({ menu, stall, cart, change, busy, back }) {
             value={category}
             onChange={(e) => setCategory(e.target.value)}
           >
-            <option value="">All categories</option>
+            <option value=""> {t("All categories")} </option>
             {categories.map((c) => (
               <option key={c}>{c}</option>
             ))}
@@ -97,7 +96,7 @@ export default function Menu({ menu, stall, cart, change, busy, back }) {
         )}
       </div>
       {!!menu.length && !visible.length && (
-        <p>No matches. Try a different search or filter.</p>
+        <p> {t("No matches. Try a different search or filter.")} </p>
       )}
       <div className="grid">
         {visible.map((i) => {
@@ -112,7 +111,7 @@ export default function Menu({ menu, stall, cart, change, busy, back }) {
 {(choices.length?choices:['']).filter(p=>['All','Veg'].includes(filter)||filter===p).map(preparation=>{
 const line=cart.stalls.flatMap(s=>s.items).find(x=>x.item_id===i.item_id&&x.preparation===preparation&&!x.selections.length&&!x.note)
 const price_minor=String(BigInt(i.price_minor)+BigInt(i.preparations[preparation]||0))
-return <div className="row" key={preparation}><strong>{preparation} {money(price_minor,i.currency)}</strong>
+return <div className="row" key={preparation}><strong>{t(preparation)} {money(price_minor,i.currency)}</strong>
               <Customize item={{...i,preparation}} {...{change,busy}}/>{i.extras.some(g=>g.min>0)?null:line?.needs_review ? (
                 <small>Review in cart</small>
               ) : (

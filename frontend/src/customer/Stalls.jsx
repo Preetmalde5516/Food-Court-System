@@ -1,3 +1,4 @@
+import { t,language,selectLanguage } from './messages'
 ﻿import Wait from './Wait'
 import React from 'react'
 import { MapPin } from 'lucide-react'
@@ -10,7 +11,7 @@ export default function Stalls({ stalls, location, choose, busy }) {
   return (
     <section className="directory" aria-label="Food stalls">
       <div className="row directory-title">
-        <h1>Choose a stall</h1>
+        <h1> {t("Choose a stall")} </h1>
         {location && (
           <span className="location">
             <MapPin />
@@ -18,7 +19,7 @@ export default function Stalls({ stalls, location, choose, busy }) {
           </span>
         )}
       </div>
-      {!stalls.length && <p>No stalls are serving right now.</p>}
+      {!stalls.length && <p> {t("No stalls are serving right now.")} </p>}
       <div className="storefronts">
         {stalls.map((stall) => (
           <article className="storefront" key={stall.stall_id}>
@@ -26,8 +27,7 @@ export default function Stalls({ stalls, location, choose, busy }) {
               <StallLogo stall={stall} />
               <div>
                 <h2>{stall.stall_name}</h2><Wait stall={stall}/>
-                <p>
-                  Starts at{' '}
+                <p> {t("Starts at")} {' '}
                   <strong>{money(stall.starting_minor, stall.currency)}</strong>
                 </p>
               </div>

@@ -18,3 +18,4 @@ GRANT EXECUTE ON FUNCTION ordering.display_token(uuid,uuid) TO :"guest_api";
 GRANT EXECUTE ON FUNCTION ordering.hours(uuid) TO :"guest_api";
 GRANT EXECUTE ON FUNCTION ordering.addons(uuid),ordering.basket(uuid),ordering.configure(uuid,uuid,int,bigint,text,text,jsonb,text,uuid) TO :"guest_api";
 GRANT EXECUTE ON FUNCTION ordering.review(uuid,uuid,uuid,int,text),ordering.ratings(uuid) TO :"guest_api";
+GRANT EXECUTE ON FUNCTION ordering.translations(uuid) TO :"guest_api";

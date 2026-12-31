@@ -66,6 +66,10 @@ test('customer orders across stalls', async (t) => {
   await directory.getByText('Chula Dosa').waitFor()
   assert.equal(await page.getByText('Jini Roll Dosa').count(), 0)
   assert.equal(await page.getByRole('searchbox').count(), 0)
+  for(const [code,text] of [['hi','स्टॉल चुनें'],['gu','સ્ટૉલ પસંદ કરો'],['en','Choose a stall']]){
+   await page.getByLabel('Language').selectOption(code)
+   await page.getByRole('heading',{name:text}).waitFor()
+  }
   await directory.getByText('₹140').waitFor()
   await directory.getByText('₹110').waitFor()
   await directory

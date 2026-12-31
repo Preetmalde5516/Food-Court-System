@@ -80,7 +80,7 @@ export default function Editor({ stall, save, busy }) {
     const data = new FormData(e.currentTarget)
     const price_minor = minorUnits(data.get('price'))
     const changes = {
-      extras:JSON.parse(data.get('extras')),minutes:Number(data.get('minutes'))||null,name: data.get('name').trim(),
+      translations:Object.fromEntries(['hi','gu'].map(k=>[k,{name:data.get(k+'Name'),description:data.get(k+'Desc')}])),extras:JSON.parse(data.get('extras')),minutes:Number(data.get('minutes'))||null,name: data.get('name').trim(),
       price_minor,
       description: data.get('description').trim() || null,
       category: data.get('category') || null,
@@ -104,7 +104,7 @@ export default function Editor({ stall, save, busy }) {
     return (
       <form className="edit" onSubmit={submit}>
         <h2>{edit.id ? 'Edit item' : 'New menu item'}</h2>
-        <Extras initial={edit.extras}/><label>Prep minutes (blank for default)<input name="minutes" type="number" min="1" max="240" defaultValue={edit.minutes}/></label><fieldset><legend>Preparations · extra charge (₹)</legend>
+        <details><summary>Translations</summary>{['hi','gu'].map(k=><fieldset key={k}><legend>{k==='hi'?'Hindi':'Gujarati'}</legend><label>Name<input name={k+'Name'} defaultValue={edit.translations?.[k]?.name}/></label><label>Description<input name={k+'Desc'} defaultValue={edit.translations?.[k]?.description}/></label></fieldset>)}</details><Extras initial={edit.extras}/><label>Prep minutes (blank for default)<input name="minutes" type="number" min="1" max="240" defaultValue={edit.minutes}/></label><fieldset><legend>Preparations · extra charge (₹)</legend>
 {['Regular','Jain','Swaminarayan',...(stall.diet==='veg'?[]:['Non-Veg'])].map(p=><label key={p}><input type="checkbox" name="prep" value={p} defaultChecked={edit.preparations?.[p]!=null}/>{p}<input type="number" aria-label={p+' extra'} name={p} step="0.01" min="0" max="9999999" defaultValue={(edit.preparations?.[p]||0)/100}/></label>)}
 <small>Select Non-Veg alone, never with vegetarian options.</small></fieldset>
 <label>

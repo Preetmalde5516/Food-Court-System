@@ -1,3 +1,4 @@
+import { t,language,selectLanguage } from '../customer/messages'
 import React from 'react'
 import { ConciergeBell, LogOut } from 'lucide-react'
 
@@ -25,7 +26,7 @@ export default function Header({
               <nav aria-label="Main navigation">
                 {links.map(([label, Icon, count]) => (
                   <button
-                    key={label}
+                    key={t(label)}
                     disabled={busy}
                     aria-current={active === label ? 'page' : undefined}
                     onClick={() => onSelect(label)}
@@ -39,7 +40,7 @@ export default function Header({
               <button
                 disabled={busy}
                 title={exitLabel}
-                aria-label={exitLabel}
+                aria-label={t(exitLabel)}
                 onClick={onExit}
               >
                 <LogOut />
@@ -51,7 +52,7 @@ export default function Header({
       {error && (
         <div role="alert" className="wrap alert">
           {error}
-          <button onClick={onDismiss}>Dismiss</button>
+          <button onClick={onDismiss}> {t("Dismiss")} </button>
         </div>
       )}
     </>
