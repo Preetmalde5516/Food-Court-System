@@ -1,5 +1,6 @@
+import { newKey, digest } from '../../backend/src/admin/http.js'
 import { createServer } from 'vite'
-import { createFixture, demoOwnerToken } from '../../backend/tests/fixture.js'
+import { createFixture } from '../../backend/tests/fixture.js'
 
 export async function sandbox(after) {
   const fixture = await createFixture(after)
@@ -34,28 +35,16 @@ export async function sandbox(after) {
       [stall, name, category, price],
     )
   }
+  const ownerKeys = {}
+  for (const name of ['Chula Dosa', 'Mocktail Bar']) {
+    const key = newKey('owner')
+    await db.query('UPDATE owners SET auth_subject=$1 WHERE auth_subject=$2', [
+      'slot:' + digest(key),
+      name,
+    ])
+    ownerKeys[name] = key
+  }
   const vite = await createServer({
-    plugins: [
-      {
-        name: 'disposable-owner-access',
-        configureServer(server) {
-          server.middlewares.use('/__demo/owner', async (req, res) => {
-            if (
-              req.method !== 'POST' ||
-              req.headers.origin !== 'http://' + req.headers.host ||
-              !/^127\.0\.0\.1:\d+$/.test(req.headers.host)
-            ) {
-              res.writeHead(403).end()
-              return
-            }
-            const subject = req.url === '/dosa' ? 'Chula Dosa' : 'Mocktail Bar'
-            res.setHeader('Cache-Control', 'no-store')
-            if (req.url === '/admin') return res.end(fixture.adminKey)
-            res.end(await demoOwnerToken(fixture.secret, subject))
-          })
-        },
-      },
-    ],
     define: { __DEMO_QR__: JSON.stringify(qr) },
     server: {
       host: '127.0.0.1',
@@ -64,5 +53,5 @@ export async function sandbox(after) {
   })
   after(() => vite.close())
   await vite.listen()
-  return { ...fixture, url: vite.resolvedUrls.local[0] }
+  return { ...fixture, ownerKeys, url: vite.resolvedUrls.local[0] }
 }

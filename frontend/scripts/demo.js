@@ -1,10 +1,22 @@
 import { sandbox } from './sandbox.js'
+import { writeFile, unlink } from 'node:fs/promises'
 const cleanup = []
 async function close() {
   while (cleanup.length) await cleanup.pop()()
 }
 try {
-  const { url, db } = await sandbox((fn) => cleanup.push(fn))
+  const { url, db, ownerKeys, adminKey } = await sandbox((fn) =>
+    cleanup.push(fn),
+  )
+  const keys = new URL(
+    '../../.local/demo-keys-' + new URL(url).port + '.json',
+    import.meta.url,
+  )
+  await writeFile(keys, JSON.stringify({ ownerKeys, adminKey }, null, 2), {
+    mode: 0o600,
+  })
+  cleanup.push(() => unlink(keys).catch(() => {}))
+  console.log('Private demo credentials (operator only): ' + keys.pathname)
   console.log('Disposable demo (use fictional details only): ' + url)
   console.log('Demo kitchen: ' + url + 'owner (simulated payments only)')
   console.log('Demo court admin: ' + url + 'admin')

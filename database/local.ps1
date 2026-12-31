@@ -45,7 +45,7 @@ try {
             if ($migration -notmatch 'COMMIT;\s*$') { throw 'Expected transactional migration' }
             ($migration -replace 'COMMIT;\s*$', 'ROLLBACK;') | & $psql @test
             if ($LASTEXITCODE) { throw 'Migration rehearsal failed' }
-            foreach ($file in 'tests/rollback.sql','migrations/002_ordering.sql','migrations/003_cart.sql','migrations/004_menu.sql','migrations/005_notifications.sql','migrations/006_orders.sql','migrations/007_payments.sql','migrations/008_visits.sql','migrations/009_stall_directory.sql','migrations/010_checkout_contact.sql','migrations/011_court_admin.sql','migrations/012_storefronts.sql','migrations/013_counter_payments.sql','migrations/014_stall_sales.sql','tests/checkout.sql','tests/ordering.sql') {
+            foreach ($file in 'tests/rollback.sql','migrations/002_ordering.sql','migrations/003_cart.sql','migrations/004_menu.sql','migrations/005_notifications.sql','migrations/006_orders.sql','migrations/007_payments.sql','migrations/008_visits.sql','migrations/009_stall_directory.sql','migrations/010_checkout_contact.sql','migrations/011_court_admin.sql','migrations/012_storefronts.sql','migrations/013_counter_payments.sql','migrations/014_stall_sales.sql','migrations/015_pickup_contact.sql','migrations/016_ticket_phone.sql','migrations/017_owner_key_change.sql','tests/checkout.sql','tests/ordering.sql') {
                 Invoke-DatabaseTool 'psql.exe' ($test + @('-f',"$PSScriptRoot/$file"))
             }
         } finally {
@@ -100,6 +100,15 @@ try {
         $installed = & $psql @connection -Atc "SELECT to_regprocedure('ordering.stall_sales(uuid,date)') IS NOT NULL"
         if ($LASTEXITCODE) { throw 'Migration check failed: 014_stall_sales' }
         if ($installed -eq 'f') { Invoke-DatabaseTool 'psql.exe' ($connection + @('-f',"$PSScriptRoot/migrations/014_stall_sales.sql")) }
+        $installed = & $psql @connection -Atc "SELECT to_regprocedure('ordering.pickup_contact(uuid)') IS NOT NULL"
+        if ($LASTEXITCODE) { throw 'Migration check failed: 015_pickup_contact' }
+        if ($installed -eq 'f') { Invoke-DatabaseTool 'psql.exe' ($connection + @('-f',"$PSScriptRoot/migrations/015_pickup_contact.sql")) }
+        $installed = & $psql @connection -Atc "SELECT to_regprocedure('ordering.ticket_phone(uuid)') IS NOT NULL"
+        if ($LASTEXITCODE) { throw 'Migration check failed: 016_ticket_phone' }
+        if ($installed -eq 'f') { Invoke-DatabaseTool 'psql.exe' ($connection + @('-f',"$PSScriptRoot/migrations/016_ticket_phone.sql")) }
+        $installed = & $psql @connection -Atc "SELECT to_regprocedure('ordering.change_owner_key(text,text)') IS NOT NULL"
+        if ($LASTEXITCODE) { throw 'Migration check failed: 017_owner_key_change' }
+        if ($installed -eq 'f') { Invoke-DatabaseTool 'psql.exe' ($connection + @('-f',"$PSScriptRoot/migrations/017_owner_key_change.sql")) }
     }
     if ($Action -eq 'test') { Invoke-DatabaseTool 'psql.exe' ($connection + @('-f',"$PSScriptRoot/tests/checkout.sql")) }
     if ($Action -eq 'shell') { & $psql @connection }

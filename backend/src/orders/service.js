@@ -26,6 +26,7 @@ export async function receipt(db, token, checkoutId) {
 
 export async function stallOrders(db, { ticket = null, stall = null, stages = null, limit = null, offset = 0 }) {
   const { rows } = await db.query(`SELECT *,ordering.owner_service(order_id) AS service,
+    ordering.ticket_phone(order_id) AS pickup_phone,
     ordering.order_method(order_id,NULL) AS payment_method FROM ordering.stall_tickets($1,$2,$3,$4,$5)`,
     [ticket,stall,stages,limit,offset])
   return rows

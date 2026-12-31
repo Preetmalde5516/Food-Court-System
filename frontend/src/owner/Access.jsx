@@ -6,10 +6,20 @@ import Secret from '../shared/Secret'
 export default function Access({ run, login, busy }) {
   const [claimed, setClaimed] = useState(null)
   const [invite, setInvite] = useState(false)
+  const changing = invite === 'change'
   function submit(e) {
     e.preventDefault()
     const value = new FormData(e.currentTarget).get('access').trim()
     if (!invite) return login(value)
+    if (changing !== value.startsWith('change_')) {
+      return run(async () => {
+        throw Error(
+          changing
+            ? 'Enter your key change code.'
+            : 'Use Change lost key for a key change code.',
+        )
+      })
+    }
     run(async () =>
       setClaimed(await api('owner/claim', 'POST', { invitation: value })),
     )
@@ -18,7 +28,13 @@ export default function Access({ run, login, busy }) {
     <main className="login">
       <Store />
       <div className="kicker">Stall workspace</div>
-      <h1>{invite ? 'Claim your stall' : 'Owner access'}</h1>
+      <h1>
+        {changing
+          ? 'Change owner key'
+          : invite
+            ? 'Claim your stall'
+            : 'Owner access'}
+      </h1>
       {claimed ? (
         <Secret
           title={claimed.stall}
@@ -31,27 +47,13 @@ export default function Access({ run, login, busy }) {
         </Secret>
       ) : (
         <>
-          {__DEMO_QR__ && !invite && (
-            <>
-              <button
-                disabled={busy}
-                className="primary full"
-                onClick={() => login(null, 'dosa')}
-              >
-                Chula Dosa <ArrowRight />
-              </button>
-              <button
-                disabled={busy}
-                className="outline full"
-                onClick={() => login(null, 'bar')}
-              >
-                Mocktail Bar <ArrowRight />
-              </button>
-            </>
-          )}
           <form key={String(invite)} onSubmit={submit}>
             <label>
-              {invite ? 'Invitation code' : 'Owner key or signed token'}
+              {changing
+                ? 'Key change code'
+                : invite
+                  ? 'Invitation code'
+                  : 'Owner key or signed token'}
               <input
                 name="access"
                 type="password"
@@ -60,7 +62,12 @@ export default function Access({ run, login, busy }) {
               />
             </label>
             <button className="primary full" disabled={busy}>
-              {invite ? 'Claim stall' : 'Open workspace'} <ArrowRight />
+              {changing
+                ? 'Get new key'
+                : invite
+                  ? 'Claim stall'
+                  : 'Open workspace'}{' '}
+              <ArrowRight />
             </button>
           </form>
           <button
@@ -70,7 +77,15 @@ export default function Access({ run, login, busy }) {
           >
             {invite ? 'Back to sign in' : 'Use invitation code'}
           </button>
-          <a href="/">Customer ordering</a>
+          {!invite && (
+            <button
+              className="full"
+              disabled={busy}
+              onClick={() => setInvite('change')}
+            >
+              Change lost key
+            </button>
+          )}
         </>
       )}
     </main>

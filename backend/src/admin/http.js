@@ -12,17 +12,19 @@ export async function claimSlot(owner, req) {
   const { invitation } = await jsonBody(req)
   if (
     typeof invitation !== 'string' ||
-    !/^invite_[\w-]{43}$/.test(invitation)
+    !/^(invite|change)_[\w-]{43}$/.test(invitation)
   ) {
     throw new RequestError(400, 'Enter a valid stall invitation')
   }
   const key = newKey('owner')
   const {
     rows: [row],
-  } = await owner.pool.query('SELECT ordering.claim_slot($1,$2) AS stall', [
-    digest(invitation),
-    digest(key),
-  ])
+  } = await owner.pool.query(
+    invitation.startsWith('change_')
+      ? 'SELECT ordering.change_owner_key($1,$2) AS stall'
+      : 'SELECT ordering.claim_slot($1,$2) AS stall',
+    [digest(invitation), digest(key)],
+  )
   if (!row.stall)
     throw new RequestError(
       409,
@@ -68,7 +70,7 @@ export async function courtAdmin(pool, req, path) {
     action = req.method === 'PATCH' ? 'rename' : 'create'
   } else {
     const match = path.match(
-      /^\/api\/admin\/stalls\/([^/]+)\/(invite|cancel|suspend|resume|remove|restore|open|close)$/,
+      /^\/api\/admin\/stalls\/([^/]+)\/(invite|cancel|suspend|resume|remove|restore|open|close|change-key|cancel-change)$/,
     )
     if (!match || !validId(match[1]) || req.method !== 'POST')
       throw new RequestError(404, 'Unknown administration route')
@@ -80,6 +82,15 @@ export async function courtAdmin(pool, req, path) {
     }
   }
   try {
+    if (action === 'change-key' || action === 'cancel-change') {
+      const code = action === 'change-key' ? newKey('change') : null
+      await pool.query('SELECT ordering.request_key_change($1,$2,$3)', [
+        hash,
+        slot,
+        code && digest(code),
+      ])
+      return { ...(await directory()), change_code: code }
+    }
     await pool.query('SELECT ordering.manage_court($1,$2,$3,$4)', [
       hash,
       action,

@@ -7,8 +7,8 @@ export async function ownerTransaction(pool, subject, operation, { repeatable = 
   try {
     await db.query(repeatable ? 'BEGIN ISOLATION LEVEL REPEATABLE READ' : 'BEGIN ISOLATION LEVEL READ COMMITTED')
     await db.query("SELECT set_config('foodcourt.subject',$1,true)", [subject])
-    const { rows: [access] } = await db.query('SELECT EXISTS(SELECT FROM ordering.menu_stalls()) AS active')
-    if (!access.active) throw new RequestError(401, 'Owner access is inactive or invalid')
+    const { rows: [access] } = await db.query('SELECT count(*) = 1 AS single_slot FROM ordering.menu_stalls()')
+    if (!access.single_slot) throw new RequestError(401, 'Owner access is inactive or invalid')
     const result = await operation(db)
     await db.query('COMMIT')
     return result

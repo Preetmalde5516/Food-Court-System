@@ -26,7 +26,10 @@ const actions = {
     ['invite', 'Replace invitation'],
     ['cancel', 'Cancel invitation'],
   ],
-  assigned: [['suspend', 'Suspend access']],
+  assigned: [
+    ['change-key', 'Change owner key'],
+    ['suspend', 'Suspend access'],
+  ],
   suspended: [['resume', 'Restore access']],
   removed: [['restore', 'Restore stall']],
 }
@@ -54,11 +57,6 @@ export default function Admin() {
   }
   function login(credential) {
     run(async () => {
-      if (!credential && __DEMO_QR__) {
-        const response = await fetch('/__demo/owner/admin', { method: 'POST' })
-        if (!response.ok) throw Error('Demo access unavailable')
-        credential = await response.text()
-      }
       const data = await request('court', 'GET', null, credential)
       setKey(credential)
       setCourt(data)
@@ -83,6 +81,10 @@ export default function Admin() {
   }
   function update(stall, action) {
     const warnings = {
+      'change-key':
+        'Create a private key-change code for ' +
+        stall.name +
+        '? Only give it to the verified owner. Their current key works until the code is used. No stall data will change.',
       remove:
         'Remove this stall? It will close, owner access will stop, and any active invitation will be cancelled. Existing orders are preserved.',
       suspend:
@@ -96,12 +98,18 @@ export default function Admin() {
     )
       return
     run(async () => {
-      const { invitation, ...data } = await request(
+      const { invitation, change_code, ...data } = await request(
         'stalls/' + stall.id + '/' + action,
         'POST',
       )
       setCourt(data)
-      setInvite(invitation ? { name: stall.name, code: invitation } : null)
+      setInvite(
+        change_code
+          ? { name: stall.name, code: change_code, stall }
+          : invitation
+            ? { name: stall.name, code: invitation }
+            : null,
+      )
       if (action === 'restore') setRemoved(false)
     })
   }
@@ -135,30 +143,20 @@ export default function Admin() {
           <div className="kicker">Super admin</div>
           <h1>Court access</h1>
           <p>Manage your court’s name, stall slots and owner access.</p>
-          {__DEMO_QR__ ? (
-            <button
-              disabled={busy}
-              className="primary full"
-              onClick={() => login()}
-            >
-              Open demo court <ArrowRight />
+          <form
+            onSubmit={(e) => {
+              e.preventDefault()
+              login(new FormData(e.currentTarget).get('key').trim())
+            }}
+          >
+            <label>
+              Admin key
+              <input name="key" required type="password" autoComplete="off" />
+            </label>
+            <button disabled={busy} className="primary full">
+              Manage court <ArrowRight />
             </button>
-          ) : (
-            <form
-              onSubmit={(e) => {
-                e.preventDefault()
-                login(new FormData(e.currentTarget).get('key').trim())
-              }}
-            >
-              <label>
-                Admin key
-                <input name="key" required type="password" autoComplete="off" />
-              </label>
-              <button disabled={busy} className="primary full">
-                Manage court <ArrowRight />
-              </button>
-            </form>
-          )}
+          </form>
         </main>
       ) : (
         <main className="wrap workspace">
@@ -210,16 +208,38 @@ export default function Admin() {
               Add stall
             </button>
           </form>
-          {invite && (
+          {invite?.stall ? (
             <Secret
-              title={'Invite the owner of ' + invite.name}
+              title={'Change owner key · ' + invite.name}
+              label="Key change code"
               value={invite.code}
-              label="Invitation code"
               onDone={() => setInvite(null)}
             >
-              Send this one-time code privately. The owner has 24 hours to enter
-              it at {location.origin}/owner to create their own private key.
+              Give this code only to the verified owner. In Owner access, choose
+              Change lost key and enter it within 30 minutes. The old key stops
+              working only when the new one is issued. All stall data stays
+              intact.
+              <button
+                type="button"
+                disabled={busy}
+                onClick={() => update(invite.stall, 'cancel-change')}
+              >
+                Cancel key change
+              </button>
             </Secret>
+          ) : (
+            invite && (
+              <Secret
+                title={'Invite the owner of ' + invite.name}
+                value={invite.code}
+                label="Invitation code"
+                onDone={() => setInvite(null)}
+              >
+                Send this one-time code privately. The owner has 24 hours to
+                enter it at {location.origin}/owner to create their own private
+                key.
+              </Secret>
+            )
           )}
           <div className="row switcher">
             <div>

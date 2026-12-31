@@ -1,14 +1,24 @@
 import CounterPayment from './CounterPayment'
 import './queue.css'
 import React, { useState, useEffect, useRef } from 'react'
-import { RefreshCw, Bell, ChefHat, Check } from 'lucide-react'
+import { RefreshCw, Bell, ChefHat, Phone } from 'lucide-react'
 import { Stage, ReceiptLines, PickupReference } from '../../shared/Receipt'
 import { ServiceLabel } from '../../shared/Service'
 import { money } from '../../shared/money'
 const steps = {
   paid: ['Start preparing', 'preparing', ChefHat],
   preparing: ['Mark ready', 'ready', Bell],
-  ready: ['Mark collected', 'collected', Check],
+}
+function PickupContact({ phone }) {
+  if (!phone) return null
+  return (
+    <div className="pickup-contact">
+      <a href={'tel:' + phone}>
+        <Phone aria-hidden="true" />
+        {phone}
+      </a>
+    </div>
+  )
 }
 export default function Kitchen({
   request,
@@ -16,6 +26,7 @@ export default function Kitchen({
   busy,
   stall,
   history,
+  onQueue,
   onExpiry,
 }) {
   const [orders, setOrders] = useState(null),
@@ -23,15 +34,20 @@ export default function Kitchen({
     [offset, setOffset] = useState(0),
     [failure, setFailure] = useState(false)
   const sequence = useRef(0)
+  const [ready, setReady] = useState([])
+  const [moreReady, setMoreReady] = useState(false)
   async function refresh() {
     const id = ++sequence.current
     try {
       const query = history
         ? '&stage=' + filter + '&limit=21&offset=' + offset
-        : '&stage=queue'
+        : '&stage=queue&ready_offset=' + offset
       const data = await request('orders?stall_id=' + stall.stall_id + query)
       if (id === sequence.current) {
         setOrders(data.orders)
+        if (!history) onQueue(data.orders)
+        setReady(data.ready ?? [])
+        setMoreReady(data.has_more_ready)
         setFailure(false)
       }
     } catch (e) {
@@ -67,6 +83,17 @@ export default function Kitchen({
             })}
           </small>
         </div>
+        {o.ready_at && (
+          <small className="ready-time">
+            Ready at{' '}
+            {new Date(o.ready_at).toLocaleString([], {
+              day: 'numeric',
+              month: 'short',
+              hour: '2-digit',
+              minute: '2-digit',
+            })}
+          </small>
+        )}
         <ServiceLabel service={o.service} />
         <ReceiptLines order={o} showPrices={history} />
         <div className="row line ticket-total">
@@ -81,6 +108,7 @@ export default function Kitchen({
           <Stage stage={o.stage} />
         </div>
         <PickupReference id={o.order_id} />
+        <PickupContact phone={o.pickup_phone} />
         {o.payment_status === 'failed' && (
           <small>Payment failed — waiting for retry</small>
         )}
@@ -108,6 +136,10 @@ export default function Kitchen({
             onClick={() =>
               run(async () => {
                 await request('orders/' + o.order_id + '/' + next, 'POST')
+                if (next === 'ready' && offset) {
+                  setOffset(0)
+                  return
+                }
                 await refresh()
               })
             }
@@ -137,19 +169,13 @@ export default function Kitchen({
               setOffset(0)
             }}
           >
-            {[
-              'all',
-              'pending',
-              'paid',
-              'preparing',
-              'ready',
-              'collected',
-              'cancelled',
-            ].map((s) => (
-              <option key={s} value={s}>
-                {s === 'all' ? 'All stages' : s}
-              </option>
-            ))}
+            {['all', 'pending', 'paid', 'preparing', 'ready', 'cancelled'].map(
+              (s) => (
+                <option key={s} value={s}>
+                  {s === 'all' ? 'All stages' : s}
+                </option>
+              ),
+            )}
           </select>
         ) : (
           <button onClick={refresh} disabled={busy}>
@@ -189,6 +215,33 @@ export default function Kitchen({
           </section>
           {!active.length && (
             <p className="queue-empty">No paid orders waiting.</p>
+          )}
+          {(ready.length > 0 || offset > 0) && (
+            <section className="queue-ready" aria-label="Ready for pickup">
+              <div className="row queue-heading">
+                <div>
+                  <h2>Ready for pickup</h2>
+                  <small>Newest ready first · Tap a number to call</small>
+                </div>
+                {(offset > 0 || moreReady) && (
+                  <div className="row">
+                    <button
+                      disabled={busy || !offset}
+                      onClick={() => setOffset(offset - 5)}
+                    >
+                      Newer
+                    </button>
+                    <button
+                      disabled={busy || !moreReady}
+                      onClick={() => setOffset(offset + 5)}
+                    >
+                      Older
+                    </button>
+                  </div>
+                )}
+              </div>
+              <div className="queue-grid">{ready.map(ticket)}</div>
+            </section>
           )}
           {pending.length > 0 && (
             <section className="queue-pending" aria-label="Pending payments">

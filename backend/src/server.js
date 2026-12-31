@@ -52,7 +52,7 @@ if (process.env.ADMIN_DATABASE_URL) {
        AND has_function_privilege('ordering.manage_court(text,text,uuid,text)','EXECUTE')
        AND NOT has_schema_privilege('foodcourt','USAGE')
        AND NOT EXISTS (SELECT FROM pg_proc p JOIN pg_namespace n ON n.oid=p.pronamespace
-           WHERE n.nspname='ordering' AND p.proname NOT IN ('court_directory','manage_court')
+           WHERE n.nspname='ordering' AND p.proname NOT IN ('court_directory','manage_court','request_key_change')
            AND has_function_privilege(p.oid,'EXECUTE')) AS isolated
   `)
   if (!access.isolated) throw new Error('Use a restricted court administration role')

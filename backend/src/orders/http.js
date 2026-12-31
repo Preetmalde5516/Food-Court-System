@@ -3,8 +3,8 @@ import { ownerTransaction } from '../auth/owner.js'
 import { changeStage, receipt, stallOrders, visitOrders } from './service.js'
 import { salesReport } from './sales.js'
 
-const active = ['paid','preparing','ready']
-const stages = ['pending',...active,'collected','cancelled']
+const active = ['paid','preparing']
+const stages = ['pending',...active,'ready','collected','cancelled']
 
 function requireId(id) {
   if (!validId(id)) throw new RequestError(400, 'Invalid identifier')
@@ -33,6 +33,15 @@ export async function guestOrders(db, token, method, path) {
 export async function ownerOrders(owner, req, path) {
   if (!owner) throw new RequestError(503, 'Owner API not configured')
   const subject = await owner.verify(req.headers.authorization, 'owner-orders')
+  const contact = path.match(/^\/api\/owner\/orders\/([^/]+)\/pickup-contact$/)
+  if (contact && req.method === 'GET') {
+    const ticket = requireId(contact[1])
+    return ownerTransaction(owner.pool,subject,async db=>{
+      const { rows:[row] } = await db.query('SELECT ordering.pickup_contact($1) AS phone',[ticket])
+      if (!row.phone) throw new RequestError(404,'Pickup contact unavailable')
+      return row
+    })
+  }
   if (path === '/api/owner/orders/sales' && req.method === 'GET') {
     return salesReport(owner,subject,new URL(req.url,'http://localhost').searchParams)
   }
@@ -50,16 +59,34 @@ export async function ownerOrders(owner, req, path) {
   if (req.method === 'GET' && path === '/api/owner/orders') {
     const params = new URL(req.url, 'http://localhost').searchParams
     const stage = params.get('stage') ?? 'active'
-    if (stage === 'queue') {
+    if (stage === 'summary') {
       const stall = requireId(params.get('stall_id'))
       return ownerTransaction(owner.pool,subject,async db=>{
         const {rows:orders}=await db.query(`
+          SELECT order_id,stage FROM ordering.stall_tickets(NULL,$1,$2,NULL,0)
+        `,[stall,[...active,'pending']])
+        return {orders}
+      })
+    }
+    if (stage === 'queue') {
+      const stall = requireId(params.get('stall_id'))
+      const readyOffset = pageNumber(params.get('ready_offset') ?? '0',0,2147483647)
+      return ownerTransaction(owner.pool,subject,async db=>{
+        const {rows:orders}=await db.query(`
           SELECT *,ordering.owner_service(order_id) AS service,
+            ordering.ticket_phone(order_id) AS pickup_phone,
             ordering.order_method(order_id,NULL) AS payment_method
           FROM ordering.stall_tickets(NULL,$1,$2,NULL,0)
           ORDER BY (stage='pending'),created_at,order_id`,[stall,[...active,'pending']])
-        return {orders}
-      })
+        // Page by ready time rather than placement time: a slower order may finish last.
+        const {rows:ready}=await db.query(`
+          SELECT *,ordering.owner_service(order_id) AS service,
+            ordering.ticket_phone(order_id) AS pickup_phone,
+            ordering.order_method(order_id,NULL) AS payment_method
+          FROM ordering.stall_tickets(NULL,$1,ARRAY['ready'],NULL,0)
+          ORDER BY ready_at DESC,order_id LIMIT 6 OFFSET $2`,[stall,readyOffset])
+        return {orders,ready:ready.slice(0,5),has_more_ready:ready.length>5}
+      },{repeatable:true})
     }
     if (!['all','active',...stages].includes(stage)) throw new RequestError(400, 'Invalid order stage')
     const stall = params.has('stall_id') ? requireId(params.get('stall_id')) : null
@@ -71,7 +98,7 @@ export async function ownerOrders(owner, req, path) {
       orders: await stallOrders(db, { stall, stages: filter, limit, offset })
     }))
   }
-  const match = path.match(/^\/api\/owner\/orders\/([^/]+)(?:\/(preparing|ready|collected))?$/)
+  const match = path.match(/^\/api\/owner\/orders\/([^/]+)(?:\/(preparing|ready))?$/)
   if (!match) throw new RequestError(404, 'Unknown order route')
   const ticket = requireId(match[1])
   if (req.method === 'POST' && match[2]) {

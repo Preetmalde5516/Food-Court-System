@@ -16,12 +16,40 @@ test('customer orders across stalls', async (t) => {
   t.after(async () => {
     while (cleanup.length) await cleanup.pop()()
   })
-  const { url, db, qr } = await sandbox((fn) => cleanup.push(fn))
+  const { url, db, qr, ownerKeys, adminKey } = await sandbox((fn) =>
+    cleanup.push(fn),
+  )
+  async function signIn(screen, name) {
+    const field = screen.getByLabel('Owner key or signed token')
+    await field.waitFor()
+    assert.doesNotMatch(
+      await screen.locator('body').innerText(),
+      /Chula Dosa|Mocktail Bar/,
+    )
+    await field.fill(ownerKeys[name])
+    await screen.getByRole('button', { name: 'Open workspace' }).click()
+    await screen.getByRole('heading', { name, exact: true }).waitFor()
+    assert.equal(await screen.getByLabel('Switch stall').count(), 0)
+    assert.equal(
+      await screen
+        .getByText(name === 'Chula Dosa' ? 'Mocktail Bar' : 'Chula Dosa', {
+          exact: true,
+        })
+        .count(),
+      0,
+    )
+  }
   const browser = await chromium.launch({
     executablePath: process.env.CHROMIUM_PATH,
   })
   cleanup.push(() => browser.close())
   const page = await browser.newPage({ viewport: { width: 390, height: 844 } })
+  for (const role of ['dosa', 'bar', 'admin']) {
+    const response = await page.request.post(url + '__demo/owner/' + role, {
+      headers: { Origin: new URL(url).origin },
+    })
+    assert.equal(response.status(), 404)
+  }
   page.setDefaultTimeout(8000)
   const errors = []
   page.on('pageerror', (e) => errors.push(e.message))
@@ -122,8 +150,14 @@ test('customer orders across stalls', async (t) => {
       const press = (name) =>
         owner.getByRole('button', { name, exact: true }).click()
       await owner.goto(url + 'owner')
-      await press('Chula Dosa')
+      await signIn(owner, 'Chula Dosa')
+      const phone = owner.getByRole('link', { name: '+12025550123' })
+      await phone.waitFor()
+      await owner.getByText('1 order in kitchen').waitFor()
+      await press('Dismiss kitchen notification')
       await press('Start preparing')
+      await phone.waitFor()
+      assert.equal(await owner.locator('.kitchen-notice').count(), 0)
       await owner.getByText('Dine in', { exact: true }).waitFor()
       await owner.getByText('Mark ready').waitFor()
       const reference = await owner.locator('summary').innerText()
@@ -136,9 +170,23 @@ test('customer orders across stalls', async (t) => {
       await page.getByRole('button', { name: /Alerts/ }).click()
       await page.getByText(/is ready for pickup/).waitFor()
       await click('Mark as read')
-      await press('Mark collected')
+      await owner.getByText('No paid orders waiting.').waitFor()
+      assert.equal(await owner.locator('nav b').count(), 0)
+      assert.equal(await owner.getByText('Mark collected').count(), 0)
+      const pickup = owner.getByRole('region', { name: 'Ready for pickup' })
+      await pickup.getByText('Jini Roll Dosa', { exact: false }).waitFor()
+      await press('Refresh')
+      await pickup.getByRole('link', { name: '+12025550123' }).waitFor()
+      await owner.reload()
+      await signIn(owner, 'Chula Dosa')
+      await pickup.getByRole('link', { name: '+12025550123' }).waitFor()
+
+      assert.equal(await phone.getAttribute('href'), 'tel:+12025550123')
       await press('History')
-      await owner.getByText('collected', { exact: true }).last().waitFor()
+      await owner.getByLabel('Order stage').selectOption('ready')
+      await owner.locator('article.ticket-ready').waitFor()
+      await phone.waitFor()
+      assert.equal(await phone.getAttribute('href'), 'tel:+12025550123')
       await owner.setViewportSize({ width: 390, height: 844 })
       await press('Menu')
       await owner.getByLabel('New category').fill('Sides')
@@ -163,7 +211,7 @@ test('customer orders across stalls', async (t) => {
         true,
       )
       await press('Sign out')
-      await press('Mocktail Bar')
+      await signIn(owner, 'Mocktail Bar')
       await press('Menu')
       await owner.getByText('Blue Lagoon', { exact: true }).waitFor()
       assert.equal(await owner.getByText('Chutney').count(), 0)
@@ -208,7 +256,7 @@ test('customer orders across stalls', async (t) => {
       const press = (name) =>
         owner.getByRole('button', { name, exact: true }).click()
       await owner.goto(url + 'owner')
-      await press('Mocktail Bar')
+      await signIn(owner, 'Mocktail Bar')
       const paid = owner
         .getByRole('region', { name: 'Paid orders' })
         .locator('article')
@@ -216,6 +264,13 @@ test('customer orders across stalls', async (t) => {
         .getByRole('region', { name: 'Pending payments' })
         .locator('article')
       await pending.nth(1).waitFor()
+      await owner.getByText('8 orders in kitchen').waitFor()
+      await owner.getByText('6 active · 2 awaiting payment').waitFor()
+      assert.equal(await owner.locator('nav b').innerText(), '8')
+      await pending
+        .first()
+        .getByRole('link', { name: '+12025550123' })
+        .waitFor()
       const tops = await paid.evaluateAll((cards) =>
         cards.map((c) => c.getBoundingClientRect().top),
       )
@@ -239,6 +294,8 @@ test('customer orders across stalls', async (t) => {
       await confirm('Mint Lemonade', 'cash')
       assert.equal(await paid.count(), 8)
       await press('Sales')
+      await owner.getByText('8 active · 0 awaiting payment').waitFor()
+      await press('Dismiss kitchen notification')
       await owner.getByText('₹930', { exact: true }).first().waitFor()
       await owner.getByText('₹820', { exact: true }).first().waitFor()
       await owner
@@ -261,6 +318,18 @@ test('customer orders across stalls', async (t) => {
       )
       await owner.getByLabel('Sales date').fill('2000-01-01')
       await owner.getByText('No confirmed payments this month.').waitFor()
+      await db.query('SELECT ordering.set_line($1,$2,1,$3,$4)', [
+        token,
+        drink.item_id,
+        drink.price_minor,
+        drink.currency,
+      ])
+      await db.query(
+        "SELECT ordering.checkout_methods($1,gen_random_uuid(),'Test','+12025550100',$2)",
+        [token, { [drink.stall_id]: 'cash' }],
+      )
+      await owner.getByText('9 orders in kitchen').waitFor({ timeout: 15000 })
+      assert.equal(await owner.locator('nav b').innerText(), '9')
       await owner.close()
     },
   )
@@ -278,7 +347,8 @@ test('customer orders across stalls', async (t) => {
       const press = (screen, name) =>
         screen.getByRole('button', { name, exact: true }).click()
       await admin.goto(url + 'admin')
-      await press(admin, 'Open demo court')
+      await admin.getByLabel('Admin key').fill(adminKey)
+      await press(admin, 'Manage court')
       await press(admin, 'Rename court')
       await admin.getByLabel('Court name').fill('Town Square')
       await press(admin, 'Save name')
@@ -318,10 +388,26 @@ test('customer orders across stalls', async (t) => {
       await choose('Tea House', 'Take away')
       await page.getByText('Masala Tea', { exact: true }).waitFor()
       admin.once('dialog', (dialog) => dialog.accept())
+      await press(tea, 'Change owner key')
+      const changeCode = await admin.getByLabel('Key change code').inputValue()
+      await press(admin, 'Done')
+      await press(owner, 'Sign out')
+      await press(owner, 'Change lost key')
+      await owner.getByLabel('Key change code').fill(changeCode)
+      await press(owner, 'Get new key')
+      const replacement = await owner
+        .getByLabel('Private owner key')
+        .inputValue()
+      assert.ok(replacement !== key)
+      await press(owner, 'Done')
+      await press(owner, 'Menu')
+      await owner.getByText('Masala Tea').waitFor()
+      await tea.getByText(/Owner assigned · Open/).waitFor()
+      admin.once('dialog', (dialog) => dialog.accept())
       await press(tea, 'Remove')
       await tea.waitFor({ state: 'detached' })
       await press(owner, 'Sign out')
-      await owner.getByLabel('Owner key or signed token').fill(key)
+      await owner.getByLabel('Owner key or signed token').fill(replacement)
       await press(owner, 'Open workspace')
       await owner
         .getByRole('alert')

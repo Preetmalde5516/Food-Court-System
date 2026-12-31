@@ -4,7 +4,7 @@ React customer, stall owner and court administration UIs, Node.js APIs and Postg
 
 ## Super admin and stall onboarding
 
-Open /admin in the disposable demo and choose **Open demo court**. For the full flow:
+Open /admin with the separate court admin key. For the full flow:
 
 1. Rename the court or enter a stall name and select **Add stall**. A slot starts closed with no owner.
 2. Select **Create invitation**. Share the code privately with the intended owner. It expires in 24 hours; replacing or cancelling it invalidates the previous code.
@@ -12,7 +12,13 @@ Open /admin in the disposable demo and choose **Open demo court**. For the full 
 4. Refresh the admin list and **Open stall** after the merchant account is active. Demo slots receive simulated accounts only. Normal merchant onboarding is separate. A stall needs available menu items to appear for customers.
 5. **Close stall** stops new purchases but retains owner access to existing orders. **Suspend access** also blocks the owner. **Remove** archives the slot, closes it and cancels outstanding invitations. Restoring an archived stall does not automatically restore access or reopen ordering. Restore access only to the original owner; create a fresh slot for a replacement business to protect historical data.
 
-The [admin API](backend/src/admin/http.js) returns only the court name and stall IDs, names, access states and opening flags. It has no order, customer, menu, payment or notification permissions. The demo shortcuts simulate several roles on the same machine and must not be exposed publicly.
+The [admin API](backend/src/admin/http.js) returns only the court name and stall IDs, names, access states and opening flags. It has no order, customer, menu, payment or notification permissions. Only the court administrator sees the management directory. The public QR directory remains separate from owner access.
+
+### Change a lost owner key
+
+For an assigned key-based stall, verify the owner first. Choose **Change owner key** and copy the single-use code privately to the owner. Anyone holding the code can take over that stall, so never post it publicly. The owner chooses **Change lost key** on /owner and saves the new private key. Only redemption changes the login; no stall, merchant, menu or order data is reset. The old key then stops working. Codes expire after 30 minutes and are invalidated by replacement, cancellation, suspension or removal. If the old key was stolen, suspend access immediately. Externally signed login identities use their original issuer for recovery.
+
+Apply [017](database/migrations/017_owner_key_change.sql) and reapply [admin grants](database/admin-grants.sql) and [owner grants](database/menu-grants.sql) before restarting the backend.
 
 ### Configure a real court
 
@@ -34,27 +40,29 @@ Give only the resulting admin key to the court operator via a private channel. S
 
 ## Owner workspace
 
-Open /owner at the frontend origin. The [owner workspace](frontend/src/owner/) includes a first-in, first-out kitchen queue that refreshes every eight seconds, daily and monthly sales reports, paged history, and a menu editor for prices, availability, descriptions and categories. Use the full pickup reference to verify handover. Choose Mark ready to queue a customer alert.
+Open /owner at the frontend origin. The [owner workspace](frontend/src/owner/) includes a first-in, first-out kitchen queue that refreshes every eight seconds, daily and monthly sales reports, paged history, and a menu editor for prices, availability, descriptions and categories. Use the full pickup reference to verify handover. Mark ready queues an alert and moves the ticket from active orders to Ready for pickup on the same kitchen screen. Ready tickets are listed newest first, five at a time, and persist after refresh or sign-in. The phone number appears directly on pending, paid, preparing and ready tickets, including Ready for pickup and History. Tap the number to call. No collection action is needed. Existing installations must apply [016](database/migrations/016_ticket_phone.sql) and reapply [owner order grants](database/order-grants.sql).
 
-In the disposable demo below, use two tabs: / for ordering and /owner for the kitchen. The demo runner automatically simulates successful online payments only. Cash orders wait for manual confirmation. Choose Chula Dosa or Mocktail Bar to act as that owner. These shortcuts exist only in the loopback demo, not in the normal dev server or production build.
+In the disposable demo below, use two tabs: / for ordering and /owner for the kitchen. The demo runner automatically simulates successful online payments only. Cash orders wait for manual confirmation. The demo writes temporary credentials to the ignored .local/demo-keys-PORT.json outside the frontend. Use only the corresponding owner key at /owner or the admin key at /admin. Keep this operator file private; never distribute it to stall owners. Every restart generates new keys. There is no public account picker or demo key endpoint. Each owner credential must map to exactly one active slot; ambiguous legacy mappings are denied until separated by the database operator.
 
 Outside demo mode, enter the private owner key obtained from an invitation or a short-lived signed owner JWT with both owner-menu and owner-orders in the audience array (see Menu API). It stays in memory and is cleared on sign-out or reload. Sign-out does not revoke a separately held JWT. Never enter a signing key. Serve the frontend with an SPA fallback for /owner and /admin and route /api to the backend.
 
 ### Kitchen queue and counter payments
 
-The kitchen displays paid, preparing and ready tickets together by original placement time, oldest first. Five tickets fit on each wide desktop row; narrower screens adapt. Pending payments appear separately below. Confirming an unpaid ticket moves it into the active queue according to its original time.
+The Kitchen badge counts active and payment-pending orders for the selected stall, excluding ready tickets. A dismissible eight-second notice appears at sign-in, on new orders and when a pending order becomes paid. Other owner tabs poll the scoped order ID and stage summary every eight seconds without downloading phone numbers.
+
+The kitchen displays paid and preparing tickets together by original placement time, oldest first. Five tickets fit on each wide desktop row; narrower screens adapt. Pending payments appear separately below. Confirming an unpaid ticket moves it into the active queue according to its original time.
 
 At checkout each stall can be paid separately. For cash, customers are asked to pay at the counter before preparation starts. On the pending ticket, select Cash or Direct UPI and confirm **only after checking receipt of the full amount**. Direct UPI is an owner attestation, not a gateway verification. Do not accept a screenshot as proof. The method cannot be edited after confirmation. Gateway attempts cannot be manually marked paid, and counter orders cannot be charged by the gateway.
 
 - POST /api/cart/checkout accepts payment_methods alongside name and phone, mapping each stall UUID to cash or online. Omission retains the legacy online default. Reuse the same idempotency key only for a retry.
-- GET /api/owner/orders?stage=queue&stall_id=UUID returns active and pending tickets. POST /api/owner/orders/:orderId/payment accepts {"method":"cash"} or {"method":"upi"} for counter tickets. Identical retries are safe; a different second method is rejected.
+- GET /api/owner/orders?stage=queue&stall_id=UUID returns active and pending tickets plus a separate ready list (ready_offset selects older pickups). POST /api/owner/orders/:orderId/payment accepts {"method":"cash"} or {"method":"upi"} for counter tickets. Identical retries are safe; a different second method is rejected.
 - GET /api/owner/orders/sales?stall_id=UUID&month=YYYY-MM returns daily rows and monthly totals by currency for that owner only. Use Sales to select a day, inspect the corresponding month or export CSV. Online equals Direct UPI plus Gateway; total equals Online plus Cash. Only paid attempts count, using confirmation time in Asia/Kolkata (creation time for legacy paid rows without a timestamp). Pending, failed and refunded attempts are excluded. This is a sales summary, not a bank settlement report.
 
 Existing installations: apply [013](database/migrations/013_counter_payments.sql) and [014](database/migrations/014_stall_sales.sql) after the previous migrations. Reapply [guest](database/guest-grants.sql) and [order](database/order-grants.sql) permissions using the existing guest_api and owner_api role variables. No live gateway is enabled by these changes.
 
 ## Customer frontend
 
-Point the printed QR at the frontend URL with ?qr=YOUR_QR_UUID. The [stall directory](frontend/src/customer/Stalls.jsx) shows the court name and scrollable storefronts immediately. Each card displays a logo or initials, stall name and lowest available price. Choose Dine in or Take away to load only the selected menu. Change the selection in the cart; each stall ticket records its own service type at checkout. No personal details are needed to browse. Place order opens the pickup form. Confirm order submits the name and mobile number with the cart. During a visit, switch stalls or select All stalls without clearing the cart. For existing installations apply all migrations through [014](database/migrations/014_stall_sales.sql) and reapply [guest](database/guest-grants.sql), [menu](database/menu-grants.sql) and [order](database/order-grants.sql) grants before serving the updated frontend.
+Point the printed QR at the frontend URL with ?qr=YOUR_QR_UUID. The [stall directory](frontend/src/customer/Stalls.jsx) shows the court name and scrollable storefronts immediately. Each card displays a logo or initials, stall name and lowest available price. Choose Dine in or Take away to load only the selected menu. Change the selection in the cart; each stall ticket records its own service type at checkout. No personal details are needed to browse. Place order opens the pickup form. Confirm order submits the name and mobile number with the cart. During a visit, switch stalls or select All stalls without clearing the cart. For existing installations apply all migrations through [016](database/migrations/016_ticket_phone.sql) and reapply [guest](database/guest-grants.sql), [menu](database/menu-grants.sql) and [order](database/order-grants.sql) grants before serving the updated frontend.
 
 From the project root with Node 22.12+ and the local PostgreSQL tools:
 
@@ -191,12 +199,12 @@ The [orders service](backend/src/orders/service.js) uses [migration 006](databas
 | GET /api/orders | All stall orders for the current visit, newest first. |
 | GET /api/orders/:orderId | One stall ticket with purchase-time items and prices, stage, payment status and timestamps. |
 | GET /api/checkouts/:checkoutId | All stall orders for a single submission with total_minor, paid_minor and outstanding_minor. |
-| GET /api/owner/orders/:orderId | One ticket for an owned stall, without customer contact details, checkout ID or payment attempt ID. |
+| GET /api/owner/orders/:orderId | One ticket for an owned stall, with the pickup phone but no checkout or payment attempt ID. |
 | GET /api/owner/orders?stage=all&limit=25&offset=0 | Owner history, newest first. Optionally filter with stall_id. |
 
 The first three routes require the visit cookie, not a phone number. A missing or expired session returns 401. Valid IDs outside the current visit or owner's stalls return 404 on detail requests. Use the order_id as the pickup reference. History reflects current payment and kitchen state, but item names and prices are frozen at purchase. Historical preparing_at and collected_at values are null when no timestamp was recorded.
 
-Owner lists default to the full active queue (paid, preparing, ready). The stage filter accepts active, all, pending, paid, preparing, ready, collected or cancelled. Non-active queries default to 50 tickets. Explicit limit must be 1–100 and offset nonnegative. Failed attempts remain pending orders with payment_status failed. Only a verified payment unlocks preparation.
+Owner lists default to the full active queue (paid and preparing). The stage filter accepts active, all, pending, paid, preparing, ready, collected or cancelled. Non-active queries default to 50 tickets. Explicit limit must be 1–100 and offset nonnegative. Failed attempts remain pending orders with payment_status failed. Only a verified payment unlocks preparation.
 
 ## Pickup notifications
 
@@ -217,10 +225,10 @@ The [owner order routes](backend/src/orders/http.js) use the same verified subje
 
 | Request | Behavior |
 |---|---|
-| GET /api/owner/orders | Active paid, preparing and ready tickets for the authenticated owner's stalls. No customer contact details. |
+| GET /api/owner/orders | Active paid and preparing tickets for the authenticated owner's stalls. Includes the checkout phone number. |
 | POST /api/owner/orders/:orderId/preparing | Start a paid ticket. |
 | POST /api/owner/orders/:orderId/ready | Mark a preparing ticket ready and enqueue its alert atomically. Repeating the current stage succeeds without a second alert. |
-| POST /api/owner/orders/:orderId/collected | Record pickup. Unclaimed jobs for collected tickets are skipped. |
+| GET /api/owner/orders/:orderId/pickup-contact | Reveal the checkout mobile number only to the owner of the matching ready ticket. |
 | GET /api/notifications | Poll with the visit cookie for unread count and notifications, newest first. The pickup_reference is the order UUID. |
 | POST /api/notifications/:pickupReference/read | Acknowledge one alert with the same visit cookie. Repeated requests return the original read time. |
 
@@ -239,18 +247,18 @@ PostgreSQL 17.12, plain SQL migrations and PowerShell. There is no ORM. [003](da
 .\database\local.ps1 migrate
 ~~~
 
-The original test command runs [checkout.sql](database/tests/checkout.sql) in a rolled-back transaction. The verify command runs it on 001, seeds [legacy records](database/tests/legacy.sql), rehearses [002](database/migrations/002_ordering.sql) with ROLLBACK instead of COMMIT, [checks rollback](database/tests/rollback.sql), applies 002 through 014, then runs the original and [multi-stall tests](database/tests/ordering.sql). It needs local database and role creation privileges. Test roles are transaction-scoped and the scratch database is dropped in a finally block. No payment or messaging network calls are made.
+The original test command runs [checkout.sql](database/tests/checkout.sql) in a rolled-back transaction. The verify command runs it on 001, seeds [legacy records](database/tests/legacy.sql), rehearses [002](database/migrations/002_ordering.sql) with ROLLBACK instead of COMMIT, [checks rollback](database/tests/rollback.sql), applies 002 through 017, then runs the original and [multi-stall tests](database/tests/ordering.sql). It needs local database and role creation privileges. Test roles are transaction-scoped and the scratch database is dropped in a finally block. No payment or messaging network calls are made.
 
-002 through 014 are individually transactional. With ON_ERROR_STOP a failing noninteractive migration disconnects and rolls back; in an open SQL session run ROLLBACK; before retrying. After commit, keep purchase data: stop new ordering writes, retain the applied migrations, and apply a reviewed corrective migration rather than dropping tables or rerunning 001. For example, from the project root after preparing 015:
+002 through 017 are individually transactional. With ON_ERROR_STOP a failing noninteractive migration disconnects and rolls back; in an open SQL session run ROLLBACK; before retrying. After commit, keep purchase data: stop new ordering writes, retain the applied migrations, and apply a reviewed corrective migration rather than dropping tables or rerunning 001. For example, from the project root after preparing 018:
 
 ~~~powershell
 .\database\local.ps1 shell
 # At the psql prompt:
 \set ON_ERROR_STOP on
-\i database/migrations/015_correction.sql
+\i database/migrations/018_correction.sql
 ~~~
 
-015 is an example filename, not a pending migration. Rehearse corrections on a disposable copy first. The migrate action recognizes 002 by its ordering schema, 003 by cart_details, 004 by menu_stalls, 005 by inbox, 006 by visit_orders, 007 by visit_payments, 008 by current_visit, 009 by qr_stalls, 010 by checkout_contact, 011 by court_directory, 012 by storefronts, 013 by collect_counter and 014 by stall_sales.
+018 is an example filename, not a pending migration. Rehearse corrections on a disposable copy first. The migrate action recognizes 002 by its ordering schema, 003 by cart_details, 004 by menu_stalls, 005 by inbox, 006 by visit_orders, 007 by visit_payments, 008 by current_visit, 009 by qr_stalls, 010 by checkout_contact, 011 by court_directory, 012 by storefronts, 013 by collect_counter, 014 by stall_sales, 015 by pickup_contact, 016 by ticket_phone and 017 by change_owner_key.
 
 ## Application boundaries
 
@@ -273,7 +281,7 @@ The original test command runs [checkout.sql](database/tests/checkout.sql) in a 
 
 Use [grants.sql](database/grants.sql) with psql variables guest_api, owner_api and payment_api naming three separate, unprivileged backend roles. No browser, stall owner or guest gets SQL credentials. Do not give these roles table access, schema creation privileges or membership in one another. The migration grants no application access by default.
 
-- Owner backend: verify login first. In one transaction use parameterized SELECT set_config('foodcourt.subject', $1, true) with the verified subject, then call ordering.my_stalls, owner_menu, categories, save_category, save_item, owner_orders or advance. Never accept a subject from request data. The setting is a server assertion, not authentication; anyone with that SQL login can set it. Owner results omit phone numbers and private visit IDs.
+- Owner backend: verify login first. In one transaction use parameterized SELECT set_config('foodcourt.subject', $1, true) with the verified subject, then call ordering.my_stalls, owner_menu, categories, save_category, save_item, owner_orders or advance. Never accept a subject from request data. The setting is a server assertion, not authentication; anyone with that SQL login can set it. Only authorized stall order views receive pickup_phone from the checkout snapshot. Guest receipts, sales reports and court administration do not include the number.
 - Payment backend: after commit read ordering.payment_target and use the attempt UUID for gateway idempotency. Verify the provider signature and final result externally before calling record_result with the matching attempt, provider, merchant, amount, currency, reference and paid/failed result. A timeout is not a failure. Only a confirmed failure permits ordering.retry; never retry an ambiguous charge. No gateway credentials belong in these tables.
-- ticket_summary derives paid from a successful payment while the order is pending. The owner advances paid → preparing → ready → collected. The existing mark_ready function writes Ready and its job together. Legacy checkouts have a null request key and retain the original payment path; 002 does not reinterpret old payment outcomes.
+- ticket_summary derives paid from a successful payment while the order is pending. The owner advances paid → preparing → ready. The existing mark_ready function writes Ready and its job together. Legacy checkouts have a null request key and retain the original payment path; 002 does not reinterpret old payment outcomes.
 - A future provider adapter must deduplicate by pickup reference and return its message reference. Decide login provider, payment gateway, messaging channel, contact retention and session lifetime before launch.

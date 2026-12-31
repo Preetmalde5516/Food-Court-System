@@ -119,3 +119,63 @@
     padding-inline: 6px;
   }
 }
+.pickup-contact,
+.owner .pickup-contact a {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+.ready-time {
+  margin-top: 8px;
+  font-weight: 700;
+  color: var(--ink);
+}
+.queue-ready .queue-heading {
+  flex-wrap: wrap;
+}
+.queue-ready .pickup-contact {
+  margin-top: auto;
+}
+.owner .pickup-contact a {
+  margin: 0;
+  min-height: 44px;
+  font-weight: 700;
+}
+.owner article .pickup-contact {
+  margin: 4px 0 12px;
+  padding-inline: 8px;
+  background: var(--mint);
+  border-radius: 10px;
+  font-size: 14px;
+}
+.kitchen-notice {
+  position: fixed;
+  z-index: 5;
+  right: 20px;
+  bottom: 22px;
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  max-width: calc(100% - 32px);
+  padding: 14px 10px 14px 20px;
+  color: white;
+  background: var(--ink);
+  border-radius: 16px;
+  box-shadow: 0 6px 20px #123c3430;
+}
+.kitchen-notice > svg {
+  color: var(--accent);
+}
+.kitchen-notice small {
+  color: var(--mint);
+}
+.kitchen-notice button:enabled:hover {
+  color: var(--ink);
+}
+@media (max-width: 740px) {
+  .kitchen-notice {
+    right: 16px;
+    bottom: calc(90px + env(safe-area-inset-bottom));
+  }
+}

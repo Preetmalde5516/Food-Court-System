@@ -2,7 +2,8 @@ import React, { useState } from 'react'
 import Header from '../shared/Header'
 import { useAction } from '../shared/useAction'
 import { api } from '../shared/api'
-import { ChefHat, BookOpen, History, ChartColumn } from 'lucide-react'
+import { ChefHat, BookOpen, History, ChartColumn, Bell, X } from 'lucide-react'
+import { useKitchenNotice } from './orders/useKitchenNotice'
 import Sales from './sales/Sales'
 import Access from './Access'
 import Kitchen from './orders/Kitchen'
@@ -11,15 +12,14 @@ import './owner.css'
 
 export default function Owner() {
   const [session, setSession] = useState(null),
-    [active, setActive] = useState(''),
     [tab, setTab] = useState('Kitchen')
   const { error, setError, busy, run } = useAction((e) => {
     if (e.status === 401) logout()
   })
-  const stall = session?.stalls.find((s) => s.stall_id === active)
+  const stall = session?.stall
+  const active = stall?.stall_id
   function logout() {
     setSession(null)
-    setActive('')
     setTab('Kitchen')
     setError('')
   }
@@ -30,24 +30,22 @@ export default function Owner() {
 
   const request = (path, method, body, token = session?.token) =>
     api('owner/' + path, method, body, { Authorization: 'Bearer ' + token })
-  const login = (token, demo) =>
+  const kitchen = useKitchenNotice(stall?.stall_id, tab, request, onExpiry)
+  const counts = kitchen.counts
+  const login = (token) =>
     run(async () => {
-      if (demo) {
-        const res = await fetch('/__demo/owner/' + demo, { method: 'POST' })
-        if (!res.ok) throw Error('Demo unavailable')
-        token = await res.text()
-      }
       const { stalls } = await request('menu', 'GET', null, token)
-      if (!stalls.length) throw Error('No stalls assigned to this account.')
+      if (stalls.length !== 1)
+        throw Error('A single assigned stall is required.')
       await request('orders', 'GET', null, token)
-      setSession({ token, stalls })
-      setActive(stalls[0].stall_id)
+      setSession({ token, stall: stalls[0] })
     })
   const save = (path, method, body, done) =>
     run(async () => {
       await request('stalls/' + active + '/' + path, method, body)
       const { stalls } = await request('menu')
-      setSession({ ...session, stalls })
+      if (stalls.length !== 1 || stalls[0].stall_id !== active) return logout()
+      setSession({ ...session, stall: stalls[0] })
       done?.()
     })
   return (
@@ -55,7 +53,7 @@ export default function Owner() {
       <Header
         links={
           session && [
-            ['Kitchen', ChefHat],
+            ['Kitchen', ChefHat, counts?.total],
             ['Menu', BookOpen],
             ['History', History],
             ['Sales', ChartColumn],
@@ -72,6 +70,26 @@ export default function Owner() {
         exitLabel="Sign out"
         onExit={logout}
       />
+      {kitchen.visible && counts?.total > 0 && (
+        <aside className="kitchen-notice" aria-label="Kitchen notification">
+          <Bell aria-hidden="true" />
+          <div role="status" aria-live="polite">
+            <strong>
+              {counts.total} {counts.total === 1 ? 'order' : 'orders'} in
+              kitchen
+            </strong>
+            <small>
+              {counts.active} active · {counts.pending} awaiting payment
+            </small>
+          </div>
+          <button
+            aria-label="Dismiss kitchen notification"
+            onClick={kitchen.dismiss}
+          >
+            <X />
+          </button>
+        </aside>
+      )}
       {!stall ? (
         <Access {...{ run, login, busy }} />
       ) : (
@@ -83,27 +101,9 @@ export default function Owner() {
               <div className="kicker">Stall workspace</div>
               <h1>{stall.stall_name}</h1>
             </div>
-            {session.stalls.length > 1 ? (
-              <select
-                aria-label="Switch stall"
-                value={active}
-                disabled={busy}
-                onChange={(e) => {
-                  setActive(e.target.value)
-                  setError('')
-                }}
-              >
-                {session.stalls.map((s) => (
-                  <option key={s.stall_id} value={s.stall_id}>
-                    {s.stall_name}
-                  </option>
-                ))}
-              </select>
-            ) : (
-              <span className="badge">
-                {stall.accepting_orders ? '● Open' : 'Closed'}
-              </span>
-            )}
+            <span className="badge">
+              {stall.accepting_orders ? '● Open' : 'Closed'}
+            </span>
           </div>
           {tab === 'Menu' ? (
             <Editor key={active} {...{ stall, save, busy }} />
@@ -114,6 +114,7 @@ export default function Owner() {
               key={active + tab}
               {...{ request, run, busy, stall }}
               history={tab === 'History'}
+              onQueue={kitchen.update}
               onExpiry={onExpiry}
             />
           )}

@@ -51,6 +51,11 @@ test('counter payments and FIFO kitchen queue',async t=>{
   await call('owner/orders/'+counter.order_id+'/preparing',chef,{},409)
   await add(dosa)
   const later=(await buy(cash)).orders[0]
+  const summaryPath='owner/orders?stage=summary&stall_id='+dosa.stall_id
+  const summary=await call(summaryPath,chef)
+  assert.equal(summary.orders.length,2)
+  assert.deepEqual(Object.keys(summary.orders[0]).sort(),['order_id','stage'])
+  assert.deepEqual((await call(summaryPath,bar)).orders,[])
   const results=await Promise.all([confirm(later,'cash'),confirm(later,'cash')])
   assert.deepEqual(results[0],results[1])
   await confirm(later,'upi',chef,409)
@@ -64,6 +69,16 @@ test('counter payments and FIFO kitchen queue',async t=>{
   assert.deepEqual((await queue()).orders.map(o=>o.order_id),[counter.order_id,later.order_id])
   await call('owner/orders/'+counter.order_id+'/preparing',chef,{})
   assert.deepEqual((await queue()).orders.map(o=>o.stage),['preparing','paid'])
+  await t.test('both pickup numbers remain on the kitchen screen when another order is ready',async()=>{
+    await call('owner/orders/'+counter.order_id+'/ready',chef,{})
+    await call('owner/orders/'+later.order_id+'/preparing',chef,{})
+    await call('owner/orders/'+later.order_id+'/ready',chef,{})
+    const board=await queue()
+    assert.deepEqual(board.orders,[])
+    assert.deepEqual(board.ready.map(o=>o.order_id),[later.order_id,counter.order_id])
+    assert.deepEqual(board.ready.map(o=>o.pickup_phone),[contact.phone,contact.phone])
+    assert.deepEqual((await call('owner/orders?stage=queue&stall_id='+dosa.stall_id,bar)).ready,[])
+  })
   await t.test('sales count confirmed receipts once, group by local day and exclude other stalls',async()=>{
     const sales=(month,token=chef,status=200)=>call('owner/orders/sales?stall_id='+dosa.stall_id+'&month='+month,token,null,status)
     const {rows:[{month}]}=await db.query("SELECT to_char(now() AT TIME ZONE 'Asia/Kolkata','YYYY-MM') AS month")
