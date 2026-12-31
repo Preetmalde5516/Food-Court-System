@@ -232,7 +232,7 @@ export default function Customer() {
             />
           )}
           {page === 'Orders' && (
-            <Orders
+            <Orders court={visit.court_name}
               {...{ orders, run, busy, open }}
               refresh={async () => setOrders((await api('orders')).orders)}
             />

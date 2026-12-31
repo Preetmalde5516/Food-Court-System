@@ -1,11 +1,12 @@
 import { t,language,selectLanguage } from '../messages'
+import Bill from './Bill'
 import Wait from '../Wait'
 import React from 'react'
 import { Stage, ReceiptLines, PickupReference } from '../../shared/Receipt'
 import { money } from '../../shared/money'
 import { api } from '../../shared/api'
 import { ServiceLabel } from '../../shared/Service'
-export default function Orders({ orders, run, refresh, busy, open }) {
+export default function Orders({ court,orders, run, refresh, busy, open }) {
   return (
     <>
       <h1> {t("Your orders")} </h1>
@@ -34,7 +35,7 @@ export default function Orders({ orders, run, refresh, busy, open }) {
               · {t(o.payment_status)}
             </span>
           </div>
-          {o.token&&<h2>{o.token}</h2>}<PickupReference id={o.order_id} />
+          {o.token&&<h2>{o.token}</h2>}<PickupReference id={o.order_id} /><Bill order={o} court={court}/>
 {o.stage==='ready'&&o.payment_status==='paid'&&<details><summary> {t("Write or edit a review")} </summary>
 <form onSubmit={e=>{e.preventDefault();const data=new FormData(e.target),out=e.target.querySelector('output');run(async()=>{await api('reviews','PUT',{order_id:o.order_id,item_id:data.get('dish')||null,stars:+data.get('stars'),comment:data.get('comment')});out.textContent='Review saved'})}}>
 <select aria-label="Rate" name="dish"><option value="">Stall</option>{[...new Map(o.items.map(i=>[i.item_id,i.name]))].map(([id,name])=><option key={id} value={id}>{name}</option>)}</select>

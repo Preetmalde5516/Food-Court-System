@@ -10,7 +10,7 @@ Work in order. Each row tracks SQL, API, UI, tests and remaining work. Use dispo
 - [x] 6. Reviews — 023 · PUT reviews with order_id, optional item_id, stars, comment; PUT owner/stalls/:id/reviews/:id reply. Eligibility and edit tested; latest 100 owner responses available. Browser review flow untested.
 - [x] 7. Favourites — Frontend only, local UUID list per globally unique stall. Heart → leave → reopen → Favourites tested. Removed dishes omitted. Five browser tests passed.
 - [x] 8. Languages — 024 · SQL/API/UI optional item translations, English fallback. Browser language switching passed, 14 backend + 5 UI. Some validation, entry and secondary strings still English.
-- [ ] 9. Receipts — pending SQL/API/UI/tests
+- [x] 9. Receipts — Frontend only. Open Receipt or unpaid Order summary → PDF, Print or Share. Browser checked PDF header/trailer. Raster pages use installed fonts; device sharing falls back to download. Native print/share untested.
 - [ ] 10. Live updates — pending SQL/API/UI/tests
 - [ ] 11. Tracking — pending SQL/API/UI/tests
 - [ ] 12. Group carts — pending SQL/API/UI/tests

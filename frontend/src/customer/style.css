@@ -182,3 +182,12 @@
   margin-block: 12px;
   border-radius: 10px;
 }
+
+.bill{width:min(94vw,480px);max-height:90dvh;overflow:auto;overflow-wrap:anywhere;border:0;border-radius:1rem;color:inherit;padding:1.4rem}
+dialog::backdrop{background:#123c3466}
+@media print{
+ body:has(.bill[open]) *{visibility:hidden}
+ body .bill[open],body .bill[open] section,body .bill[open] section *{visibility:visible}
+ body .bill[open]{position:absolute;inset:0 auto auto 0;width:100%;max-height:none;overflow:visible}
+ .bill button{display:none}
+}
