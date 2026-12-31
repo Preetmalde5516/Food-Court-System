@@ -9,7 +9,7 @@ function label(value, limit = 100) {
 }
 
 function itemFields(body, creating) {
-  const allowed = ['name','category','description','price_minor','available','preparations']
+  const allowed = ['name','category','description','price_minor','available','preparations','minutes']
   if (!Object.keys(body).length || Object.keys(body).some(k => !allowed.includes(k))) {
     throw new RequestError(400, 'Invalid menu fields')
   }
@@ -35,7 +35,7 @@ export async function guestMenu(db, token, url) {
   const search = params.get('q')?.trim() || null
   if ([category,search].some(v => v?.includes('\0'))) throw new RequestError(400, 'Invalid filter')
   const { rows } = await db.query(`
-    SELECT a.*,preparations,ordering.diet(stall_id) AS diet FROM ordering.menu($1) a JOIN ordering.options($1) x ON x.id=a.item_id
+    SELECT a.*,d.minutes,preparations,ordering.diet(stall_id) AS diet FROM ordering.menu($1) a JOIN ordering.options($1) x ON x.id=a.item_id JOIN ordering.durations($1) d ON d.id=a.item_id
     WHERE ($2::uuid IS NULL OR stall_id=$2) AND ($3::text IS NULL OR category=$3)
       AND ($4::text IS NULL OR strpos(lower(item_name),lower($4))>0)
     ORDER BY stall_name,item_name,item_id`, [token,stall,category,search])
@@ -47,6 +47,12 @@ export async function ownerMenu(owner, req, res, path) {
   const subject = await owner.verify(req.headers.authorization)
   const method = req.method
   if (method === 'GET' && path === '/api/owner/menu') return withOwner(owner.pool, subject, listMenu)
+  const settings=path.match(/^\/api\/owner\/stalls\/([a-f0-9-]+)\/kitchen$/)
+  if(settings&&validId(settings[1])&&method==='PUT'){
+    const config=await jsonBody(req)
+    if(!['minutes','capacity','delay'].every(k=>Number.isInteger(config[k])))throw new RequestError(400,'Invalid kitchen settings')
+    return withOwner(owner.pool,subject,async db=>(await db.query('SELECT ordering.kitchen($1,$2)',[settings[1],config])).rows[0])
+  }
   const logoPath = path.match(/^\/api\/owner\/stalls\/([^/]+)\/logo$/)
   if (logoPath && validId(logoPath[1]) && method === 'PUT') {
     const { logo } = await jsonBody(req,176000)

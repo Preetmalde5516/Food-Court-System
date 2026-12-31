@@ -1,3 +1,4 @@
+import Wait from '../Wait'
 import React, { useState } from 'react'
 import { UserRound, Smartphone } from 'lucide-react'
 import { money } from '../../shared/money'
@@ -41,7 +42,7 @@ export default function Cart({
           {cart.stalls.map((s) => (
             <article key={s.stall_id}>
               <div className="row">
-                <h3>{s.stall_name}</h3>
+                <h3>{s.stall_name}</h3><Wait stall={stalls.find(x=>x.stall_id===s.stall_id)}/>
                 <strong>{price(s.subtotal_minor)}</strong>
               </div>
               <select

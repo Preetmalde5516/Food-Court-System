@@ -1,3 +1,4 @@
+import Wait from '../Wait'
 import React from 'react'
 import { Stage, ReceiptLines, PickupReference } from '../../shared/Receipt'
 import { money } from '../../shared/money'
@@ -21,7 +22,7 @@ export default function Orders({ orders, run, refresh, busy, open }) {
             <h3>{o.stall_name}</h3>
             <Stage stage={o.stage} />
           </div>
-          <ServiceLabel service={o.service} />
+          <ServiceLabel service={o.service} /><Wait stall={o} tracking/>
           <ReceiptLines order={o} />
           <div className="row line">
             <strong>{money(o.total_minor, o.currency)}</strong>

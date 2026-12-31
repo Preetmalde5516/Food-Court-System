@@ -1,3 +1,4 @@
+import Wait from '../Wait'
 import React, { useState } from 'react'
 import { Plus, Minus, Search, ArrowLeft } from 'lucide-react'
 import { ServiceLabel } from '../../shared/Service'
@@ -93,7 +94,7 @@ export default function Menu({ menu, stall, cart, change, busy, back }) {
             <article key={i.item_id}>
               <div>
                 <small>{!veg&&choices.length>0&&('Non-Veg' in i.preparations?'▲ Non-Veg · ':'● Veg · ')}{i.category}</small>
-                <h3>{i.item_name}</h3>
+                <h3>{i.item_name}</h3><Wait stall={stall} minutes={i.minutes}/>
                 {i.description && <p>{i.description}</p>}
                 </div>
 {(choices.length?choices:['']).filter(p=>['All','Veg'].includes(filter)||filter===p).map(preparation=>{

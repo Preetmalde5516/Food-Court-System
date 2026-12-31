@@ -79,7 +79,7 @@ export default function Editor({ stall, save, busy }) {
     const data = new FormData(e.currentTarget)
     const price_minor = minorUnits(data.get('price'))
     const changes = {
-      name: data.get('name').trim(),
+      minutes:Number(data.get('minutes'))||null,name: data.get('name').trim(),
       price_minor,
       description: data.get('description').trim() || null,
       category: data.get('category') || null,
@@ -103,7 +103,7 @@ export default function Editor({ stall, save, busy }) {
     return (
       <form className="edit" onSubmit={submit}>
         <h2>{edit.id ? 'Edit item' : 'New menu item'}</h2>
-        <fieldset><legend>Preparations · extra charge (₹)</legend>
+        <label>Prep minutes (blank for default)<input name="minutes" type="number" min="1" max="240" defaultValue={edit.minutes}/></label><fieldset><legend>Preparations · extra charge (₹)</legend>
 {['Regular','Jain','Swaminarayan',...(stall.diet==='veg'?[]:['Non-Veg'])].map(p=><label key={p}><input type="checkbox" name="prep" value={p} defaultChecked={edit.preparations?.[p]!=null}/>{p}<input type="number" aria-label={p+' extra'} name={p} step="0.01" min="0" max="9999999" defaultValue={(edit.preparations?.[p]||0)/100}/></label>)}
 <small>Select Non-Veg alone, never with vegetarian options.</small></fieldset>
 <label>
@@ -228,7 +228,10 @@ export default function Editor({ stall, save, busy }) {
             <Category key={name} {...{ name, save, busy }} />
           ))}
         </article>
-        <LogoEditor {...{ stall, save, busy }} />
+        <form className="edit" onSubmit={e=>{e.preventDefault();save('kitchen','PUT',Object.fromEntries([...new FormData(e.target)].map(([k,v])=>[k,Number(v)])))}}>
+<h3>Kitchen settings</h3>{[['minutes','Default minutes'],['capacity','Parallel dishes'],['delay','Extra minutes (set 0 to clear)']].map(([k,label])=><label key={k}>{label}<input name={k} type="number" required min={k==='delay'?0:1} max={k==='capacity'?100:240} defaultValue={stall.kitchen[k]}/></label>)}
+<button disabled={busy}>Save kitchen</button></form>
+<LogoEditor {...{ stall, save, busy }} />
       </section>
     </div>
   )

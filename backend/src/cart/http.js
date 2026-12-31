@@ -35,7 +35,7 @@ async function route(pool, req, res, secure, owner, adapter, admin) {
   const token = visitToken(req)
   if (!validId(token)) throw new RequestError(401, 'Start a visit first')
   if (method === 'GET' && path === '/api/stalls') {
-    return withVisit(pool,token,async db=>(await db.query('SELECT * FROM ordering.storefronts($1)',[token])).rows)
+    return withVisit(pool,token,async db=>(await db.query('SELECT a.*,w.minutes,w.delay,w.capacity,w.work FROM ordering.storefronts($1) a JOIN ordering.waits($1) w ON w.id=a.stall_id',[token])).rows)
   }
   const service = path.match(/^\/api\/stalls\/([^/]+)\/service$/)
   if (service && method === 'PUT') {

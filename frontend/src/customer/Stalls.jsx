@@ -1,4 +1,5 @@
-﻿import React from 'react'
+﻿import Wait from './Wait'
+import React from 'react'
 import { MapPin } from 'lucide-react'
 import StallLogo from '../shared/StallLogo'
 import { ServiceOptions } from '../shared/Service'
@@ -24,7 +25,7 @@ export default function Stalls({ stalls, location, choose, busy }) {
             <div className="store-summary">
               <StallLogo stall={stall} />
               <div>
-                <h2>{stall.stall_name}</h2>
+                <h2>{stall.stall_name}</h2><Wait stall={stall}/>
                 <p>
                   Starts at{' '}
                   <strong>{money(stall.starting_minor, stall.currency)}</strong>
