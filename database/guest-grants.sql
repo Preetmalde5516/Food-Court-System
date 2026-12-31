@@ -20,3 +20,5 @@ GRANT EXECUTE ON FUNCTION ordering.addons(uuid),ordering.basket(uuid),ordering.c
 GRANT EXECUTE ON FUNCTION ordering.review(uuid,uuid,uuid,int,text),ordering.ratings(uuid) TO :"guest_api";
 GRANT EXECUTE ON FUNCTION ordering.translations(uuid) TO :"guest_api";
 GRANT EXECUTE ON FUNCTION ordering.revision(uuid) TO :"guest_api";
+GRANT EXECUTE ON FUNCTION ordering.party(uuid,text,text,uuid) TO :"guest_api";
+GRANT EXECUTE ON FUNCTION ordering.submitted(uuid,uuid) TO :"guest_api";

@@ -71,6 +71,27 @@ await api('owner/stalls/'+a.stall_id+'/items/'+a.item_id,'PATCH',{extras:[{name:
 const customise=(price,status)=>api('cart/items/'+a.item_id+'?preparation=Jain','PUT',{quantity:2,currency:'INR',price_minor:30000,selections:[{group:'Extras',name:'Cheese',price}]},null,status)
 await customise(0,409)
 assert.equal((await customise(3000)).total_minor,'60000')
+const hostCookie=cookie
+const group=(action,invitation,status)=>api('group','POST',{action,invitation},null,status)
+const {invitation}=await group('create')
+await api('visits','POST',{qr_id:qr},null,201)
+const friend=cookie
+await group('join',invitation)
+await group('lock',null,409)
+await api('cart/checkout','POST',{name:'Fiction',phone:'+12025550123'},null,409)
+await customise(3000)
+cookie=hostCookie
+const locked=await Promise.allSettled([group('lock'),group('lock')])
+assert.equal(locked.filter(x=>x.status==='fulfilled').length,1)
+assert.equal((await api('cart')).total_minor,'120000')
+cookie=friend
+await customise(3000,409)
+cookie=hostCookie
+const purchase=await api('cart/checkout','POST',{name:'Test',phone:'+12025550123'})
+assert.equal(purchase.total_minor,'120000')
+cookie=friend
+await api('orders/'+purchase.orders[0].order_id,'GET',undefined,null,404)
+await group('join',invitation,409)
 assert.equal(orders[0].work,'0'); assert.equal(orders[0].items.length,2)
 assert.ok(orders[0].items.some(i=>i.preparation==='Jain'))
 })

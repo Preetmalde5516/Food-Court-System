@@ -8,6 +8,7 @@ import { money } from '../shared/money'
 import Entry from './Entry'
 import Stalls from './Stalls'
 import Menu from './ordering/Menu'
+import {hasInvite} from './ordering/Group'
 import Cart from './ordering/Cart'
 import Orders from './ordering/Orders'
 
@@ -17,6 +18,7 @@ export default function Customer() {
   const [vibrate,enable]=useState(false)
   const notified=React.useRef(new Set())
   const [locale,switchTo]=useState(language)
+  const [group,setGroup]=useState(null)
   const [stalls, setStalls] = useState([])
   const [selected, setSelected] = useState('')
   const [visit, setVisit] = useState(),
@@ -35,7 +37,7 @@ export default function Customer() {
   )
   function reset(stall = '') {
     setSelected(stall)
-    setStalls([])
+    setGroup(null);setStalls([])
     setVisit(null)
     setMenu([])
     setCart({ stalls: [] })
@@ -57,7 +59,7 @@ export default function Customer() {
     }
     if (selected && !directory.some((s) => s.stall_id === selected))
       setSelected('')
-    setCart(basket)
+    setCart(basket);setGroup(await api('group'))
   }
   async function load() {
     let existing = await api(current).catch((e) => {
@@ -70,7 +72,7 @@ export default function Customer() {
       existing = await api(current)
     }
     if (existing) {
-      setVisit(existing)
+      setVisit(existing);if(hasInvite())setPage('Cart')
       await refreshMenu()
     }
   }
@@ -172,7 +174,7 @@ export default function Customer() {
       sessionStorage.removeItem('checkoutKey')
       setCart({ stalls: [] })
       setVisit((v) => ({ ...v, customer_name: contact.name.trim() }))
-      setOrders(receipt.orders)
+      setGroup(null);setOrders(receipt.orders)
       setPage('Orders')
     })
   const open = (p) => {
@@ -241,7 +243,7 @@ export default function Customer() {
           )}
           {page === 'Cart' && (
             <Cart
-              {...{ cart, change, checkout, busy, open, stalls, choose }}
+              {...{ cart, change, checkout, busy, open, stalls, choose,group,run }} qr={qr||localStorage.getItem('courtQR')} refresh={()=>refreshMenu(true)}
               clear={() =>
                 run(async () => {
                   setCart(await api('cart', 'DELETE'))

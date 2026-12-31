@@ -13,4 +13,4 @@ Work in order. Each row tracks SQL, API, UI, tests and remaining work. Use dispo
 - [x] 9. Receipts — Frontend only. Open Receipt or unpaid Order summary → PDF, Print or Share. Browser checked PDF header/trailer. Raster pages use installed fonts; device sharing falls back to download. Native print/share untested.
 - [x] 10. Live updates — 025 · GET events, pooled 3s revision batches, empty invalidations, EventSource reconnect, 10s fallback and 45s safety refresh. 14 backend (401/reopen) + 5 browser passed. Vibration depends on device; forced network loss not tested.
 - [x] 11. Tracking — Frontend only. Orders → per-currency balances plus independent cards, verified two-stall remaining amount and refresh in 5 passing browser tests.
-- [ ] 12. Group carts — pending SQL/API/UI/tests
+- [x] 12. Group carts — 026 · GET/POST group, host lock, revocation, membership and checkout. Concurrent locks, guest checkout denial, isolation tested. Review identified expired checkout and stale view edge cases for follow-up.

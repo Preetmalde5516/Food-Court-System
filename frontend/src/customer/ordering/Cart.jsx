@@ -1,4 +1,5 @@
 import { t,language,selectLanguage } from '../messages'
+import Group from './Group'
 import Wait from '../Wait'
 import Customize from './Customize'
 import React, { useState } from 'react'
@@ -14,10 +15,10 @@ export default function Cart({
   clear,
   open,
   stalls,
-  choose,
+  choose,group,qr,refresh,run,
 }) {
   const service = (s) => stalls.find((i) => i.stall_id === s.stall_id)?.service
-  const ready = cart.can_checkout && cart.stalls.every(service)
+  const ready = (!group?.members||group.host&&group.locked)&&cart.can_checkout && cart.stalls.every(service)
   const [confirming, setConfirming] = useState(false)
   const [methods, setMethods] = useState({})
   const methodFor = (s) => methods[s.stall_id] ?? 'online'
@@ -27,10 +28,10 @@ export default function Cart({
       <div className="row">
         <h1> {t("Your cart")} </h1>
         {!!cart.stalls.length && (
-          <button disabled={busy} onClick={clear}> {t("Clear cart")} </button>
+          <button disabled={busy||group?.locked} onClick={clear}> {t("Clear cart")} </button>
         )}
       </div>
-      {!cart.stalls.length ? (
+      <Group {...{group,qr,refresh,run,busy}}/>{!cart.stalls.length ? (
         <>
           <p> {t("Your cart is empty.")} </p>
           <button className="primary" onClick={() => open('Stalls')}> {t("Browse stalls")} </button>
@@ -77,13 +78,13 @@ export default function Cart({
               {s.items.map((i) => (
                 <div key={i.line_id} className="row line">
                   <div>
-                    {i.item_name} {t(i.preparation)}<p>{i.selections.map(x=>x.name).join(', ')} {i.note}</p><Customize edit item={i} {...{change,busy}}/>
+                    {i.item_name} {t(i.preparation)}<p>{i.selections.map(x=>x.name).join(', ')} {i.note}</p>{!group?.locked&&<Customize edit item={i} {...{change,busy}}/>}
                     <small>
                       {money(i.quoted_minor, i.currency)} each · {i.quantity} in
                       cart
                     </small>
                   </div>
-                  {i.needs_review ? (
+                  {group?.locked?null:i.needs_review ? (
                     <div>
                       {i.available && (
                         <button

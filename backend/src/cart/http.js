@@ -9,7 +9,7 @@ import { guestMenu, ownerMenu } from '../menu/http.js'
 import { guestNotifications } from '../notifications/http.js'
 import { guestOrders, ownerOrders } from '../orders/http.js'
 import { guestPayments, paymentResult } from '../payments/http.js'
-import { courtAdmin, claimSlot } from '../admin/http.js'
+import { courtAdmin, claimSlot,digest,newKey } from '../admin/http.js'
 
 function validateLine({ quantity, price_minor, currency }) {
   const validMoney = typeof price_minor === 'string' || Number.isSafeInteger(price_minor)
@@ -36,6 +36,15 @@ async function route(pool, req, res, secure, owner, adapter, admin, stream) {
   const token = visitToken(req)
   if (!validId(token)) throw new RequestError(401, 'Start a visit first')
   if(path==='/api/events'&&method==='GET')return stream(token,res)
+  if(path==='/api/group'&&['GET','POST'].includes(method)){
+    const {action,invitation,target}=method==='GET'?{action:'view'}:await jsonBody(req)
+    if(!['view','create','join','lock','revoke','remove','leave','cancel'].includes(action)||action==='remove'&&!validId(target)||action==='join'&&(typeof invitation!=='string'||!/^group_[\w-]{43}$/.test(invitation)))throw new RequestError(400,'Invalid group request')
+    const code=action==='create'?newKey('group'):null
+    return withVisit(pool,token,async db=>{
+     const {rows:[row]}=await db.query('SELECT ordering.party($1,$2,$3,$4) AS party',[token,action,code?digest(code):action==='join'?digest(invitation):null,action==='remove'?target:null])
+     return {...row.party,invitation:code}
+    })
+  }
   if(path==='/api/reviews'&&method==='PUT'){
     const {order_id,item_id=null,stars,comment=''}=await jsonBody(req)
     if(!validId(order_id)||item_id!==null&&!validId(item_id)||!Number.isInteger(stars)||stars<1||stars>5||typeof comment!=='string'||comment.length>400||/[\x00-\x08]/.test(comment))throw new RequestError(400,'Invalid review')
@@ -86,7 +95,14 @@ async function route(pool, req, res, secure, owner, adapter, admin, stream) {
     if (method === 'GET' && path === '/api/menu') {
       return guestMenu(db, token, req.url)
     }
-    if (submitting) return checkout(db, token, key, contact, methods)
+    if (submitting) {
+      // Never consume a new group on replay of a previous checkout.
+      const {rows:[row]}=await db.query('SELECT ordering.submitted($1,$2) AS previous',[token,key])
+      if(!row.previous)await db.query("SELECT ordering.party($1,'checkout',NULL,NULL)",[token])
+      return checkout(db, token, key, contact, methods)
+    }
+    if(method==='DELETE'||method==='PUT')await db.query("SELECT ordering.party($1,'edit',NULL,NULL)",[token])
+    if(method==='GET'&&path==='/api/cart')await db.query("SELECT ordering.party($1,'view',NULL,NULL)",[token])
     if (item && (method === 'PUT' || method === 'DELETE')) {
       const params=new URL(req.url,'http://localhost').searchParams
       const picks=body?.selections??[], note=body?.note??'',target=params.get('line')
@@ -104,6 +120,7 @@ async function route(pool, req, res, secure, owner, adapter, admin, stream) {
 }
 
 function publicError(error, req) {
+  if(error.code==='FC424')return [409,'Group unavailable or locked. Only the host can check out after locking.']
   if(error.code==='FC423')return [409,'A stall is closed. Your entire cart has been kept.']
   if(error.code==='FC422') return [409,'Classify every dish, including hidden dishes, and resolve any non-veg conflicts first.']
   if(error.code==='FC401') return [401,'Invalid credential']
