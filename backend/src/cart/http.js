@@ -81,8 +81,8 @@ async function route(pool, req, res, secure, owner, adapter, admin) {
     }
     if (submitting) return checkout(db, token, key, contact, methods)
     if (item && (method === 'PUT' || method === 'DELETE')) {
-      await db.query('SELECT ordering.set_line($1,$2,$3,$4,$5)',
-        [token, item, body?.quantity ?? 0, body?.price_minor ?? null, body?.currency ?? null])
+      await db.query('SELECT ordering.variant($1,$2,$3,$4,$5,$6)',
+        [token, item, body?.quantity ?? 0, body?.price_minor ?? null, body?.currency ?? null,new URL(req.url,'http://localhost').searchParams.get('preparation') || ''])
     } else if (method === 'DELETE' && path === '/api/cart') {
       await db.query('SELECT ordering.clear_cart($1)', [token])
     } else if (method !== 'GET' || path !== '/api/cart') {
@@ -93,6 +93,8 @@ async function route(pool, req, res, secure, owner, adapter, admin) {
 }
 
 function publicError(error, req) {
+  if(error.code==='FC422') return [409,'Classify every dish, including hidden dishes, and resolve any non-veg conflicts first.']
+  if(error.code==='FC401') return [401,'Invalid credential']
   if (error instanceof RequestError) return [error.status, error.message]
   if (error.code === 'FC400') return [409,'Your cart changed. Review payment options for each stall.']
   if (error.code === 'FC404') return [404,'Order not found']

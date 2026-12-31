@@ -9,7 +9,7 @@ function label(value, limit = 100) {
 }
 
 function itemFields(body, creating) {
-  const allowed = ['name','category','description','price_minor','available']
+  const allowed = ['name','category','description','price_minor','available','preparations']
   if (!Object.keys(body).length || Object.keys(body).some(k => !allowed.includes(k))) {
     throw new RequestError(400, 'Invalid menu fields')
   }
@@ -35,7 +35,7 @@ export async function guestMenu(db, token, url) {
   const search = params.get('q')?.trim() || null
   if ([category,search].some(v => v?.includes('\0'))) throw new RequestError(400, 'Invalid filter')
   const { rows } = await db.query(`
-    SELECT * FROM ordering.menu($1)
+    SELECT a.*,preparations,ordering.diet(stall_id) AS diet FROM ordering.menu($1) a JOIN ordering.options($1) x ON x.id=a.item_id
     WHERE ($2::uuid IS NULL OR stall_id=$2) AND ($3::text IS NULL OR category=$3)
       AND ($4::text IS NULL OR strpos(lower(item_name),lower($4))>0)
     ORDER BY stall_name,item_name,item_id`, [token,stall,category,search])

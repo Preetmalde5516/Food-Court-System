@@ -80,9 +80,9 @@ export default function Cart({
                 </p>
               )}
               {s.items.map((i) => (
-                <div key={i.item_id} className="row line">
+                <div key={i.item_id+i.preparation} className="row line">
                   <div>
-                    {i.item_name}
+                    {i.item_name} {i.preparation}
                     <small>
                       {money(i.quoted_minor, i.currency)} each · {i.quantity} in
                       cart

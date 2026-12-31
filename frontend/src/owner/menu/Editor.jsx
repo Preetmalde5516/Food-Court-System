@@ -85,6 +85,9 @@ export default function Editor({ stall, save, busy }) {
       category: data.get('category') || null,
       available: data.has('available'),
     }
+    const choices=data.getAll('prep')
+    if(choices.length||stall.diet||Object.keys(edit.preparations||{}).length)
+    changes.preparations=Object.fromEntries(choices.map(p=>[p,Number(minorUnits(data.get(p)||'0'))]))
     if (edit.id)
       for (const key of Object.keys(changes))
         if (changes[key] === edit[key]) delete changes[key]
@@ -100,7 +103,10 @@ export default function Editor({ stall, save, busy }) {
     return (
       <form className="edit" onSubmit={submit}>
         <h2>{edit.id ? 'Edit item' : 'New menu item'}</h2>
-        <label>
+        <fieldset><legend>Preparations · extra charge (₹)</legend>
+{['Regular','Jain','Swaminarayan',...(stall.diet==='veg'?[]:['Non-Veg'])].map(p=><label key={p}><input type="checkbox" name="prep" value={p} defaultChecked={edit.preparations?.[p]!=null}/>{p}<input type="number" aria-label={p+' extra'} name={p} step="0.01" min="0" max="9999999" defaultValue={(edit.preparations?.[p]||0)/100}/></label>)}
+<small>Select Non-Veg alone, never with vegetarian options.</small></fieldset>
+<label>
           Item name
           <input
             required

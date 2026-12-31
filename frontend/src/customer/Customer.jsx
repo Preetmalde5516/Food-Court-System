@@ -115,7 +115,7 @@ export default function Customer() {
         : undefined
       setCart(
         await api(
-          'cart/items/' + item.item_id,
+          'cart/items/' + item.item_id+'?preparation='+encodeURIComponent(item.preparation||''),
           quantity ? 'PUT' : 'DELETE',
           body,
         ),

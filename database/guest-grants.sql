@@ -11,3 +11,5 @@ GRANT EXECUTE ON FUNCTION ordering.begin_visit(uuid,text,text), ordering.menu(uu
     ordering.checkout_contact(uuid,uuid,text,text), ordering.storefronts(uuid),
     ordering.choose_service(uuid,uuid,text), ordering.guest_service(uuid,uuid)
     TO :"guest_api";
+
+GRANT EXECUTE ON FUNCTION ordering.variant(uuid,uuid,integer,bigint,text,text),ordering.variants(uuid),ordering.options(uuid),ordering.diet(uuid) TO :"guest_api";

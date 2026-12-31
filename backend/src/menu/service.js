@@ -5,7 +5,7 @@ export async function withOwner(pool, subject, operation) {
   try {
     // A concurrent edit must not overwrite fields from a stale PATCH snapshot.
     return await ownerTransaction(pool, subject, async db => {
-      const { rows } = await db.query('SELECT *, ordering.owner_logo(stall_id) AS logo FROM ordering.menu_stalls()')
+      const { rows } = await db.query('SELECT *,ordering.diet(stall_id) AS diet, ordering.owner_logo(stall_id) AS logo FROM ordering.menu_stalls()')
       return operation(db, rows)
     }, { repeatable: true })
   } catch (error) {
@@ -47,5 +47,6 @@ export async function saveItem(db, stall, id, changes) {
   const { rows: [saved] } = await db.query('SELECT ordering.save_item($1,$2,$3,$4,$5,$6,$7) AS id',
     [stall,id,item.name,item.category,item.description,item.price_minor,item.available])
   if (!saved.id) throw new RequestError(404, 'Item not found')
+  if('preparations' in changes) await db.query('SELECT ordering.classify($1,$2)',[saved.id,JSON.stringify(changes.preparations)])
   return get(saved.id)
 }

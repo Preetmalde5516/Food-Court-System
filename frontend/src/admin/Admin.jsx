@@ -160,7 +160,9 @@ export default function Admin() {
         </main>
       ) : (
         <main className="wrap workspace">
-          <div className="kicker">Food court</div>
+          <h2>Food Court Settings</h2>
+<label>Dietary policy<select disabled={busy} value={court.diet||''} onChange={e=>{const diet=e.target.value;run(async()=>setCourt(await request('court','PATCH',{diet})))}}>
+<option disabled value="">Classify all dishes before enabling</option><option value="veg">100% Vegetarian</option><option value="mixed">Vegetarian and Non-Vegetarian</option></select></label>
           {renaming ? (
             <form className="row edit-name" onSubmit={(e) => save(e, true)}>
               <input

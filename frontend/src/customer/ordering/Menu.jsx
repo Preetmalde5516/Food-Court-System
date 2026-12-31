@@ -31,9 +31,13 @@ export function Quantity({ quantity, change, item, busy }) {
 export default function Menu({ menu, stall, cart, change, busy, back }) {
   const [query, setQuery] = useState(''),
     [category, setCategory] = useState('')
+  const [filter,setFilter]=useState(sessionStorage.getItem('filter:'+stall.stall_id)||'All')
+  const veg=menu[0]?.diet==='veg'
+  const filters=['All',...(veg?['Regular']:['Veg','Non-Veg']),...['Jain','Swaminarayan'].filter(p=>veg||menu.some(i=>p in i.preparations))]
   const categories = [...new Set(menu.map((i) => i.category).filter(Boolean))]
   const visible = menu.filter(
     (i) =>
+      (filter==='All'||(filter==='Veg'?Object.keys(i.preparations).length&&!('Non-Veg' in i.preparations):filter in i.preparations)) &&
       (!category || i.category === category) &&
       [i.item_name, i.stall_name, i.description]
         .join(' ')
@@ -41,7 +45,7 @@ export default function Menu({ menu, stall, cart, change, busy, back }) {
         .includes(query.trim().toLowerCase()),
   )
   const lines = new Map(
-    cart.stalls.flatMap((s) => s.items.map((i) => [i.item_id, i])),
+    cart.stalls.flatMap((s) => s.items.map((i) => [i.item_id+i.preparation, i])),
   )
   return (
     <>
@@ -53,7 +57,9 @@ export default function Menu({ menu, stall, cart, change, busy, back }) {
         <ServiceLabel service={stall.service} />
       </div>
       <h1>{stall.stall_name}</h1>
-      <div className="filters">
+      {veg&&<small>100% Vegetarian</small>}
+<div style={{display:'flex',gap:6,flexWrap:'wrap'}}>{filters.map(p=><button key={p} aria-pressed={filter===p} className={filter===p?'primary':''} onClick={()=>{setFilter(p);sessionStorage.setItem('filter:'+stall.stall_id,p)}}>{p}</button>)}<button onClick={()=>{setQuery('');setCategory('');setFilter('All');sessionStorage.removeItem('filter:'+stall.stall_id)}}>Clear filters</button></div>
+<div className="filters">
         <div className="input">
           <Search />
           <input
@@ -82,25 +88,28 @@ export default function Menu({ menu, stall, cart, change, busy, back }) {
       )}
       <div className="grid">
         {visible.map((i) => {
-          const line = lines.get(i.item_id)
+          const choices=Object.keys(i.preparations)
           return (
-            <article className="row" key={i.item_id}>
+            <article key={i.item_id}>
               <div>
-                <small>{i.category}</small>
+                <small>{!veg&&choices.length>0&&('Non-Veg' in i.preparations?'▲ Non-Veg · ':'● Veg · ')}{i.category}</small>
                 <h3>{i.item_name}</h3>
                 {i.description && <p>{i.description}</p>}
-                <strong>{money(i.price_minor, i.currency)}</strong>
-              </div>
+                </div>
+{(choices.length?choices:['']).filter(p=>['All','Veg'].includes(filter)||filter===p).map(preparation=>{
+const line=lines.get(i.item_id+preparation)
+const price_minor=String(BigInt(i.price_minor)+BigInt(i.preparations[preparation]||0))
+return <div className="row" key={preparation}><strong>{preparation} {money(price_minor,i.currency)}</strong>
               {line?.needs_review ? (
                 <small>Review in cart</small>
               ) : (
                 <Quantity
-                  item={i}
+                  item={{...i,preparation,price_minor}}
                   quantity={line?.quantity || 0}
                   {...{ change, busy }}
                 />
               )}
-            </article>
+            </div>})}</article>
           )
         })}
       </div>

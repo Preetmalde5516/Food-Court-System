@@ -2,7 +2,7 @@ import { receipt } from '../orders/service.js'
 
 // PostgreSQL bigint/numeric values stay decimal strings on the wire.
 export async function readCart(db, token, currency) {
-  const { rows } = await db.query('SELECT * FROM ordering.cart_details($1)', [token])
+  const { rows } = await db.query('SELECT * FROM ordering.variants($1)', [token])
   const groups = new Map()
   let total = 0n
   let needsReview = false
