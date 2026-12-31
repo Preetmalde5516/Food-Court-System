@@ -1,4 +1,4 @@
-import { t, language, selectLanguage } from '../messages'
+import { t } from '../messages'
 import React, { useState, useRef } from 'react'
 import { money } from '../../shared/money'
 export default function Customize({ item: i, change, busy, edit = false }) {
@@ -61,6 +61,7 @@ export default function Customize({ item: i, change, busy, edit = false }) {
               {
                 ...i,
                 preparation: p,
+                adding: !edit,
                 selections: picks,
                 note: new FormData(e.target).get('note'),
                 current_minor: String(price),

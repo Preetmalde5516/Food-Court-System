@@ -113,7 +113,7 @@ export async function guestMenu(db, token, url) {
     throw new RequestError(400, 'Invalid filter')
   const { rows } = await db.query(
     `
-    SELECT a.*,l.translations,z.extras,d.minutes,preparations,ordering.scoped_diet(stall_id,$1) AS diet FROM ordering.menu($1) a JOIN ordering.options($1) x ON x.id=a.item_id JOIN ordering.durations($1) d ON d.id=a.item_id JOIN ordering.addons($1) z ON z.id=a.item_id JOIN ordering.translations($1) l ON l.id=a.item_id
+    SELECT * FROM ordering.catalog($1,$2)
     WHERE ($2::uuid IS NULL OR stall_id=$2) AND ($3::text IS NULL OR category=$3)
       AND ($4::text IS NULL OR strpos(lower(item_name),lower($4))>0)
     ORDER BY stall_name,item_name,item_id`,
@@ -125,10 +125,11 @@ export async function guestMenu(db, token, url) {
       stall,
     ])
   ).rows
+  const byItem = new Map(ratings.map((r) => [r.dish, r]))
   return rows.map((i) => ({
     ...i,
-    rating: ratings.find((r) => r.dish === i.item_id),
-    stallRating: ratings.find((r) => !r.dish),
+    rating: byItem.get(i.item_id),
+    stallRating: byItem.get(null),
   }))
 }
 

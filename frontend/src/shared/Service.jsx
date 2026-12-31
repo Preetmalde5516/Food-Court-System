@@ -1,4 +1,4 @@
-import { t, language, selectLanguage } from '../customer/messages'
+import { t } from '../customer/messages'
 import React from 'react'
 import { Utensils, ShoppingBag } from 'lucide-react'
 export const choices = { dine_in: 'Dine in', take_away: 'Take away' }

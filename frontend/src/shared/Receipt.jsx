@@ -1,4 +1,4 @@
-import { t, language, selectLanguage } from '../customer/messages'
+import { t } from '../customer/messages'
 import React from 'react'
 import { money } from './money'
 export function Stage({ stage }) {

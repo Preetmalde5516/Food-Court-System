@@ -1,4 +1,4 @@
-import { t, language, selectLanguage } from './messages'
+import { t } from './messages'
 import React from 'react'
 export default function Wait({ stall: s, minutes, items, tracking = false }) {
   if (!s || ['ready', 'collected', 'cancelled'].includes(s.stage)) return null

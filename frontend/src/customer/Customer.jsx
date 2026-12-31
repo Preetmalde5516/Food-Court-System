@@ -163,6 +163,26 @@ export default function Customer() {
     .reduce((n, i) => n + i.quantity, 0)
   const change = (item, quantity) =>
     run(async () => {
+      if (item.adding) {
+        const existing = cart.stalls
+          .flatMap((s) => s.items)
+          .find(
+            (line) =>
+              line.item_id === item.item_id &&
+              line.preparation === item.preparation &&
+              line.note === item.note.trim() &&
+              line.selections.length === item.selections.length &&
+              line.selections.every((a) =>
+                item.selections.some(
+                  (b) =>
+                    a.name === b.name &&
+                    a.group === b.group &&
+                    a.price === b.price,
+                ),
+              ),
+          )
+        if (existing) quantity += existing.quantity
+      }
       const body = quantity
         ? {
             quantity,

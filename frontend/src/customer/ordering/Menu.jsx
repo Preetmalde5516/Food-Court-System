@@ -1,4 +1,4 @@
-import { t, language, selectLanguage } from '../messages'
+import { t } from '../messages'
 import Wait from '../Wait'
 import Customize from './Customize'
 import React, { useState } from 'react'

@@ -1,4 +1,4 @@
-import { t, language, selectLanguage } from '../messages'
+import { t, language } from '../messages'
 import StallLogo from '../../shared/StallLogo'
 import Bill from './Bill'
 import Wait from '../Wait'

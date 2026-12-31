@@ -24,3 +24,4 @@ GRANT EXECUTE ON FUNCTION ordering.party(uuid,text,text,uuid) TO :"guest_api";
 GRANT EXECUTE ON FUNCTION ordering.submitted(uuid,uuid) TO :"guest_api";
 REVOKE EXECUTE ON FUNCTION ordering.diet(uuid) FROM :"guest_api";
 GRANT EXECUTE ON FUNCTION ordering.ticket_wait(uuid) TO :"guest_api";
+GRANT EXECUTE ON FUNCTION ordering.catalog(uuid,uuid) TO :"guest_api";

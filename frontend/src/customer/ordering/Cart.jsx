@@ -1,4 +1,4 @@
-import { t, language, selectLanguage } from '../messages'
+import { t, language } from '../messages'
 import Group from './Group'
 import Wait from '../Wait'
 import Customize from './Customize'
@@ -210,7 +210,6 @@ export default function Cart({
                   <UserRound />
                   <input
                     name="name"
-                    autoFocus
                     required
                     maxLength={120}
                     autoComplete="name"
