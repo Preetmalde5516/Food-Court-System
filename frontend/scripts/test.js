@@ -66,9 +66,13 @@ test('customer orders across stalls', async (t) => {
   await directory.getByText('Chula Dosa').waitFor()
   assert.equal(await page.getByText('Jini Roll Dosa').count(), 0)
   assert.equal(await page.getByRole('searchbox').count(), 0)
-  for(const [code,text] of [['hi','स्टॉल चुनें'],['gu','સ્ટૉલ પસંદ કરો'],['en','Choose a stall']]){
-   await page.getByLabel('Language').selectOption(code)
-   await page.getByRole('heading',{name:text}).waitFor()
+  for (const [code, text] of [
+    ['hi', 'स्टॉल चुनें'],
+    ['gu', 'સ્ટૉલ પસંદ કરો'],
+    ['en', 'Choose a stall'],
+  ]) {
+    await page.getByLabel('Language').selectOption(code)
+    await page.getByRole('heading', { name: text }).waitFor()
   }
   await directory.getByText('₹140').waitFor()
   await directory.getByText('₹110').waitFor()
@@ -94,9 +98,11 @@ test('customer orders across stalls', async (t) => {
   assert.equal(await page.getByText('Blue Lagoon').count(), 0)
   await click('Favourite Jini Roll Dosa')
   await click('All stalls')
-  await choose('Chula Dosa','Dine in')
+  await choose('Chula Dosa', 'Dine in')
   await click('Favourites')
-  await page.getByRole('button',{name:'Favourite Jini Roll Dosa',pressed:true}).waitFor()
+  await page
+    .getByRole('button', { name: 'Favourite Jini Roll Dosa', pressed: true })
+    .waitFor()
   await click('All dishes')
   await click('Add Jini Roll Dosa')
   await click('All stalls')
@@ -138,10 +144,15 @@ test('customer orders across stalls', async (t) => {
   await page.getByText('Dine in', { exact: true }).waitFor()
   await page.getByText('Take away', { exact: true }).waitFor()
   assert.equal(await page.locator('article').count(), 2)
-  await page.getByRole('button',{name:'Order summary'}).first().click()
-  const [pdf]=await Promise.all([page.waitForEvent('download'),click('PDF ↓')])
-  const bytes=await (await import('node:fs/promises')).readFile(await pdf.path())
-  assert.equal(bytes.subarray(0,5).toString(),'%PDF-')
+  await page.getByRole('button', { name: 'Order summary' }).first().click()
+  const [pdf] = await Promise.all([
+    page.waitForEvent('download'),
+    click('PDF ↓'),
+  ])
+  const bytes = await (
+    await import('node:fs/promises')
+  ).readFile(await pdf.path())
+  assert.equal(bytes.subarray(0, 5).toString(), '%PDF-')
   assert.ok(bytes.toString('latin1').endsWith('%%EOF'))
   await click('Close')
   await page.reload()
@@ -432,6 +443,84 @@ test('customer orders across stalls', async (t) => {
         .waitFor()
       await press(admin, 'Removed')
       await tea.getByRole('button', { name: 'Restore stall' }).waitFor()
+    },
+  )
+  await t.test(
+    'vegetarian filters, custom price, group invite, lock and polling fallback',
+    async () => {
+      await db.query('UPDATE menu_items SET preparations=$1', [{ Regular: 0 }])
+      await db.query(
+        "UPDATE menu_items SET preparations=$1,extras=$2 WHERE name='Masala Dosa'",
+        [
+          { Regular: 0, Jain: 2000, Swaminarayan: 1000 },
+          JSON.stringify([
+            {
+              name: 'Toppings',
+              min: 1,
+              max: 1,
+              options: [{ name: 'Cheese', price: 3000, available: true }],
+            },
+          ]),
+        ],
+      )
+      await db.query("UPDATE courts SET diet='veg'")
+      const host = await browser.newPage({
+        viewport: { width: 375, height: 812 },
+      })
+      const guest = await browser.newPage()
+      for (const p of [host, guest]) {
+        p.setDefaultTimeout(10000)
+        p.on('dialog', (d) => d.accept())
+        p.on('pageerror', (e) => errors.push(e.message))
+      }
+      await host.addInitScript(() => {
+        window.EventSource = undefined
+      })
+      let polls = 0
+      host.on('request', (r) => {
+        if (r.url().endsWith('/api/orders')) polls++
+      })
+      const press = (screen, name) =>
+        screen.getByRole('button', { name, exact: true }).click()
+      await host.goto(url + '?qr=' + qr)
+      await press(
+        host.getByRole('group', { name: 'Order from Chula Dosa' }),
+        'Take away',
+      )
+      assert.equal(
+        await host.getByRole('button', { name: 'Non-Veg' }).count(),
+        0,
+      )
+      for (const filter of ['Regular', 'Swaminarayan', 'Jain']) {
+        await press(host, filter)
+        await host
+          .getByRole('heading', { name: 'Masala Dosa', exact: true })
+          .waitFor()
+      }
+      await press(host, 'Customise')
+      const dialog = host.getByRole('dialog')
+      await dialog.getByRole('checkbox', { name: /Cheese/ }).check()
+      await dialog.getByLabel('Quantity').fill('2')
+      await press(dialog, 'Save · ₹380')
+      await host.getByText(/View cart/).click()
+      await press(host, 'Create group cart')
+      const link = await host.getByLabel('Private invite').inputValue()
+      await guest.goto(link)
+      await press(guest, 'Join group')
+      await guest.getByText('Guest 1 (you)').waitFor()
+      assert.equal(
+        await guest.getByRole('button', { name: 'Lock and review' }).count(),
+        0,
+      )
+      await press(host, 'Refresh group')
+      await host.getByText('Guest 1', { exact: true }).waitFor()
+      await press(host, 'Lock and review')
+      await host.getByText(/Group cart · Locked/).waitFor()
+      const before = polls
+      await host.waitForTimeout(11000)
+      assert.ok(polls > before)
+      await host.close()
+      await guest.close()
     },
   )
   assert.deepEqual(errors, [])
