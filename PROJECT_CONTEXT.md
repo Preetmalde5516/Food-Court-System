@@ -1,12 +1,12 @@
 # Food Court System — AI project handoff
 
-**Snapshot: 31 December 2026 · Local working tree through migration 017**
+**Snapshot: 31 December 2026 · Local working tree through migration 029**
 
-Repository: https://github.com/Preetmalde5516/Food-Court-System (branch: main)
+Repository: https://github.com/Preetmalde5516/Food-Court-System (Part 1 branch: feature/customer-experience)
 
 This is an existing application, not a greenfield design. One QR code lets a customer order from several independently owned stalls at one food court. The customer gets one cart, but each stall receives its own order, payment and kitchen queue. The food court operator manages access, not the stalls' business records.
 
-**If you only have this file:** use it for product and architecture context. For code changes, get the matching working tree. At handoff, migrations 015–017 and related frontend/backend changes were local, not yet on GitHub. A clone ending at 014 is missing the latest work. Never request private keys or a database dump as project context.
+**If you only have this file:** use it for product and architecture context. For code changes, get the matching working tree. Use the feature branch, not a checkout ending at 017. See [Part 1](PART_1_CUSTOMER_EXPERIENCE.md) for the feature checklist, APIs and test guide. Never request private keys or a database dump as project context.
 
 ## What the three users see
 
@@ -15,7 +15,7 @@ This is an existing application, not a greenfield design. One QR code lets a cus
 - A valid scan starts anonymous browsing. Show the food court name and a scrollable stall directory immediately. Each card has the stall logo, name, starting price, **Dine in** and **Take away**. Do not put a combined menu or a contact form on the landing page.
 - Selecting a service option opens that stall's menu. Preserve the service choice per stall. Customers can browse other stalls and add their items to the same cart.
 - Ask for name and phone **at order confirmation**, not at scan. Choose online or cash separately for each stall. For cash, explain that payment at the stall is required to confirm the order.
-- Show payment and preparation status per order, receipts, retry for confirmed payment failures, and pickup alerts. The full order UUID is the pickup reference. Status and alerts refresh every ten seconds.
+- Show payment and preparation status per order, receipts, retry for confirmed payment failures, and pickup alerts. The full order UUID is the pickup reference. Customer EventSource invalidates status and alerts; fallback polling runs every ten seconds.
 - A private HttpOnly cookie identifies the visit (six hours by default). A phone number is not a login or order lookup. Ending a visit clears its cart and revokes access without deleting purchases or pickup jobs.
 
 ### Stall owner — /owner
@@ -33,6 +33,14 @@ This is an existing application, not a greenfield design. One QR code lets a cus
 - A new owner redeems a private, single-use invitation (24 hours) on the owner page and saves the generated owner key. The system stores a digest, not a recoverable copy of that key.
 - Lost key: verify the recipient, then use **Change owner key** on the assigned stall. Copy the 30-minute, single-use change code and deliver it privately. The owner uses **Change lost key** on the owner page and saves the new key. Cancellation or reissue invalidates the previous code. The old owner key works until successful redemption.
 - Key changes replace the credential only. Keep owner and stall IDs, menu, availability, orders, payments and history intact. Do not recreate the stall. Anyone holding the change code can claim access; treat it as a secret.
+
+## Part 1 decisions
+
+- Existing dishes stay unclassified until their owners set preparations. Admin enables veg or mixed only after conflicts are resolved. Jain and Swaminarayan are never inferred. Use integer minor-unit adjustments. Cart line UUIDs distinguish choices; preserve snapshots on order items.
+- Operational hours and daily display tokens use Asia/Kolkata. Admin access flags override kitchen schedules. Tokens are display-only; pickup references and access checks still use UUIDs and the authenticated session.
+- The customer selects English, Hindi or Gujarati; optional owner translations fall back to original content. Favourites contain item UUIDs only. Each independent order has its own receipt, payment state and ETA. Public reviews require a paid ready purchase and a valid visit; owner replies cannot edit ratings.
+- Group mode is optional. Invite secrets travel in fragments, not public QR fields. Members use independent visit cookies. The host locks the basket before choosing service and payment per stall. Always submit the reviewed group_id and reuse the idempotency key only for retries. Never split or combine payments across merchants.
+- Do not use an admin SQL connection to run the app. Reapply restricted role grants after upgrading; see the README. Demo data and local access keys are disposable and private.
 
 ## Follow one checkout through the system
 
@@ -65,7 +73,7 @@ This is an existing application, not a greenfield design. One QR code lets a cus
 
 The stack is JavaScript (React/Vite frontend, Node HTTP backend with pg and jose), not an ORM-based application. PostgreSQL holds core transaction and access rules. The foodcourt schema holds data; ordering exposes restricted functions. Never use a database administrator connection in application code.
 
-**Migration index:** 001–008 cover schema, ordering, cart, menu, notifications, orders, payments and visits. 009–012 add QR directory, checkout contact, court admin and storefronts. 013–014 add counter payments and sales. 015–016 add pickup and ticket contact access. 017 adds owner key changes. For schema changes, append the next available migration, update database/local.ps1 verification and upgrade detection, backend/tests/fixture.js, affected grants, tests and README. Do not assume the persistent database has every migration just because the files exist.
+**Migration index:** 001–008 cover schema, ordering, cart, menu, notifications, orders, payments and visits. 009–012 add QR directory, checkout contact, court admin and storefronts. 013–014 add counter payments and sales. 015–016 add pickup and ticket contact access. 017 adds owner key changes. 018–029 add preparations, estimates, tokens, live hours, extras, reviews, translations, event revisions, groups, reviewed checkout guards, FIFO estimates and a scoped menu catalog. For schema changes, append the next available migration, update database/local.ps1 verification and upgrade detection, backend/tests/fixture.js, affected grants, tests and README. Do not assume the persistent database has every migration just because the files exist.
 
 ## Run locally (Windows PowerShell, repository root)
 

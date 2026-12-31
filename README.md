@@ -2,6 +2,37 @@
 
 React customer, stall owner and court administration UIs, Node.js APIs and PostgreSQL. An owner identity provider, live payment gateway and messaging provider are not connected yet.
 
+## Part 1: customer experience
+
+See the [feature checklist, endpoints, tests and manual walkthrough](PART_1_CUSTOMER_EXPERIENCE.md). The application now requires migrations **001–029** and current grants. No additional dependencies, environment variables, translation service or external payment credentials are required for the isolated demo.
+
+**Existing Windows installation:** back up the development database first, stop application writes and verify on a scratch database. Start and verify do not upgrade the persistent database. Run migrate only for the intended local installation:
+
+~~~powershell
+powershell.exe -NoProfile -ExecutionPolicy Bypass -File database/local.ps1 start
+powershell.exe -NoProfile -ExecutionPolicy Bypass -File database/local.ps1 verify
+powershell.exe -NoProfile -ExecutionPolicy Bypass -File database/local.ps1 migrate
+powershell.exe -NoProfile -ExecutionPolicy Bypass -File database/local.ps1 shell
+~~~
+
+As the trusted operator, substitute the **existing** role names (skip optional services not provisioned). Run from the repository root in that psql shell:
+
+~~~sql
+\set ON_ERROR_STOP on
+\set guest_api foodcourt_cart
+\set owner_api foodcourt_menu
+\set admin_api foodcourt_directory
+\set worker_api foodcourt_worker
+\i database/guest-grants.sql
+\i database/menu-grants.sql
+\i database/order-grants.sql
+\i database/admin-grants.sql
+\i database/worker-grants.sql
+\q
+~~~
+
+Restart the configured API and frontend. Use an unbuffered same-origin proxy for GET /api/events. Initial policy is unset: owners first classify all dishes, including hidden ones. Resolve non-veg conflicts before choosing vegetarian; no automatic reclassification. An archived stall with unclassified items may need operator-assisted restoration and classification before enabling a policy. Existing historical orders keep their UUIDs and do not receive invented dietary labels or tokens.
+
 ## Super admin and stall onboarding
 
 Open /admin with the separate court admin key. For the full flow:
@@ -62,7 +93,7 @@ Existing installations: apply [013](database/migrations/013_counter_payments.sql
 
 ## Customer frontend
 
-Point the printed QR at the frontend URL with ?qr=YOUR_QR_UUID. The [stall directory](frontend/src/customer/Stalls.jsx) shows the court name and scrollable storefronts immediately. Each card displays a logo or initials, stall name and lowest available price. Choose Dine in or Take away to load only the selected menu. Change the selection in the cart; each stall ticket records its own service type at checkout. No personal details are needed to browse. Place order opens the pickup form. Confirm order submits the name and mobile number with the cart. During a visit, switch stalls or select All stalls without clearing the cart. For existing installations apply all migrations through [016](database/migrations/016_ticket_phone.sql) and reapply [guest](database/guest-grants.sql), [menu](database/menu-grants.sql) and [order](database/order-grants.sql) grants before serving the updated frontend.
+Point the printed QR at the frontend URL with ?qr=YOUR_QR_UUID. The [stall directory](frontend/src/customer/Stalls.jsx) shows the court name and scrollable storefronts immediately. Each card displays a logo or initials, stall name and lowest available price. Choose Dine in or Take away to load only the selected menu. Change the selection in the cart; each stall ticket records its own service type at checkout. No personal details are needed to browse. Place order opens the pickup form. Confirm order submits the name and mobile number with the cart. During a visit, switch stalls or select All stalls without clearing the cart. For existing installations apply all migrations through [029](database/migrations/029_catalog.sql) and reapply [guest](database/guest-grants.sql), [menu](database/menu-grants.sql) and [order](database/order-grants.sql) grants before serving the updated frontend.
 
 From the project root with Node 22.12+ and the local PostgreSQL tools:
 
@@ -75,7 +106,7 @@ npm.cmd --prefix frontend run demo
 
 Open the printed loopback URL and use fictional details. Demo mode starts an isolated database, API and Vite UI with two stalls. Stop with Ctrl+C for cleanup. The existing foodcourt database is not seeded or migrated. For normal development run the configured backend and `npm.cmd --prefix frontend run dev`. Open /?qr=YOUR_QR_UUID or enter the QR link at /. Vite proxies /api to API_ORIGIN (default http://127.0.0.1:3000). In production serve the build and API on the same HTTPS origin.
 
-The [customer app](frontend/src/customer/) supports QR entry, menu filtering, multi-stall checkout, individual order status, failed-payment retries and pickup alerts. Status and alerts refresh every ten seconds. A pending payment is not a successful payment. Use End visit on shared devices.
+The [customer app](frontend/src/customer/) supports QR entry, menu filtering, multi-stall checkout, individual order status, failed-payment retries and pickup alerts. SSE invalidations refresh customer status and alerts; polling falls back to ten seconds. A pending payment is not a successful payment. Use End visit on shared devices.
 
 Build with `npm.cmd --prefix frontend run build`. Install Chromium from the frontend directory with `npx.cmd playwright install chromium` or set CHROMIUM_PATH to a compatible executable, then run `npm.cmd --prefix frontend test` from the root against the local test cluster.
 
@@ -247,18 +278,18 @@ PostgreSQL 17.12, plain SQL migrations and PowerShell. There is no ORM. [003](da
 .\database\local.ps1 migrate
 ~~~
 
-The original test command runs [checkout.sql](database/tests/checkout.sql) in a rolled-back transaction. The verify command runs it on 001, seeds [legacy records](database/tests/legacy.sql), rehearses [002](database/migrations/002_ordering.sql) with ROLLBACK instead of COMMIT, [checks rollback](database/tests/rollback.sql), applies 002 through 017, then runs the original and [multi-stall tests](database/tests/ordering.sql). It needs local database and role creation privileges. Test roles are transaction-scoped and the scratch database is dropped in a finally block. No payment or messaging network calls are made.
+The original test command runs [checkout.sql](database/tests/checkout.sql) in a rolled-back transaction. The verify command runs it on 001, seeds [legacy records](database/tests/legacy.sql), rehearses [002](database/migrations/002_ordering.sql) with ROLLBACK instead of COMMIT, [checks rollback](database/tests/rollback.sql), applies 002 through 029, then runs the original and [multi-stall tests](database/tests/ordering.sql). It needs local database and role creation privileges. Test roles are transaction-scoped and the scratch database is dropped in a finally block. No payment or messaging network calls are made.
 
-002 through 017 are individually transactional. With ON_ERROR_STOP a failing noninteractive migration disconnects and rolls back; in an open SQL session run ROLLBACK; before retrying. After commit, keep purchase data: stop new ordering writes, retain the applied migrations, and apply a reviewed corrective migration rather than dropping tables or rerunning 001. For example, from the project root after preparing 018:
+002 through 029 are individually transactional. With ON_ERROR_STOP a failing noninteractive migration disconnects and rolls back; in an open SQL session run ROLLBACK; before retrying. After commit, keep purchase data: stop new ordering writes, retain the applied migrations, and apply a reviewed corrective migration rather than dropping tables or rerunning 001. For example, from the project root after preparing 030:
 
 ~~~powershell
 .\database\local.ps1 shell
 # At the psql prompt:
 \set ON_ERROR_STOP on
-\i database/migrations/018_correction.sql
+\i database/migrations/030_correction.sql
 ~~~
 
-018 is an example filename, not a pending migration. Rehearse corrections on a disposable copy first. The migrate action recognizes 002 by its ordering schema, 003 by cart_details, 004 by menu_stalls, 005 by inbox, 006 by visit_orders, 007 by visit_payments, 008 by current_visit, 009 by qr_stalls, 010 by checkout_contact, 011 by court_directory, 012 by storefronts, 013 by collect_counter, 014 by stall_sales, 015 by pickup_contact, 016 by ticket_phone and 017 by change_owner_key.
+030 is an example filename, not a pending migration. Rehearse corrections on a disposable copy first. The migrate action recognizes 002 by its ordering schema, 003 by cart_details, 004 by menu_stalls, 005 by inbox, 006 by visit_orders, 007 by visit_payments, 008 by current_visit, 009 by qr_stalls, 010 by checkout_contact, 011 by court_directory, 012 by storefronts, 013 by collect_counter, 014 by stall_sales, 015 by pickup_contact, 016 by ticket_phone and 017 by change_owner_key. Later checks use the function signatures listed in database/local.ps1 through 029 (catalog).
 
 ## Application boundaries
 
