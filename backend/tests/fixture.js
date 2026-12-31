@@ -65,7 +65,7 @@ export async function createFixture(after) {
   await root.query("CREATE ROLE " + paymentRole + " LOGIN PASSWORD '" + paymentPassword + "'")
   db = new pg.Client({ ...admin, database })
   await db.connect()
-  for (const file of ['001_initial', '002_ordering', '003_cart', '004_menu', '005_notifications', '006_orders', '007_payments', '008_visits', '009_stall_directory', '010_checkout_contact', '011_court_admin','012_storefronts', '013_counter_payments', '014_stall_sales', '015_pickup_contact', '016_ticket_phone', '017_owner_key_change', '018_preparations', '019_wait', '020_tokens', '021_hours', '022_extras', '023_reviews', '024_translations', '025_updates', '026_groups']) {
+  for (const file of ['001_initial', '002_ordering', '003_cart', '004_menu', '005_notifications', '006_orders', '007_payments', '008_visits', '009_stall_directory', '010_checkout_contact', '011_court_admin','012_storefronts', '013_counter_payments', '014_stall_sales', '015_pickup_contact', '016_ticket_phone', '017_owner_key_change', '018_preparations', '019_wait', '020_tokens', '021_hours', '022_extras', '023_reviews', '024_translations', '025_updates', '026_groups', '027_review_guards', '028_fifo_wait']) {
     await db.query(await read('database/migrations/' + file + '.sql'))
   }
   await db.query((await read('database/guest-grants.sql')).replaceAll(':"guest_api"', role))

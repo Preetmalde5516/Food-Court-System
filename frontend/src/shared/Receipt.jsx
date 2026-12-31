@@ -8,11 +8,12 @@ export function Stage({ stage }) {
     </span>
   )
 }
+function prepCost(i){return i.extra_minor?BigInt(i.extra_minor)-(i.selections||[]).reduce((sum,x)=>sum+BigInt(x.price),0n):0n}
 export function ReceiptLines({ order, showPrices = true }) {
   return order.items.map((item, index) => (
     <div className="row line" key={index}>
       <strong>
-        {item.quantity} × {item.name} {t(item.preparation)} {Number(item.extra_minor)>0 && '(+'+money(item.extra_minor,order.currency)+')'}
+        {item.quantity} × {item.name} {t(item.preparation)} {prepCost(item)>0n && '(+'+money(prepCost(item),order.currency)+')'}
       {item.selections?.map(x=><small key={x.group+x.name}>{x.group}: {x.name} +{money(x.price,order.currency)} </small>)}<small>{item.note}</small></strong>
       {showPrices && (
         <span>

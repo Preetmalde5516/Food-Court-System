@@ -98,7 +98,8 @@ async function route(pool, req, res, secure, owner, adapter, admin, stream) {
     if (submitting) {
       // Never consume a new group on replay of a previous checkout.
       const {rows:[row]}=await db.query('SELECT ordering.submitted($1,$2) AS previous',[token,key])
-      if(!row.previous)await db.query("SELECT ordering.party($1,'checkout',NULL,NULL)",[token])
+      if(submission?.group_id!=null&&!validId(submission.group_id))throw new RequestError(400,'Invalid group')
+      if(!row.previous)await db.query("SELECT ordering.party($1,'checkout',NULL,$2)",[token,submission?.group_id??null])
       return checkout(db, token, key, contact, methods)
     }
     if(method==='DELETE'||method==='PUT')await db.query("SELECT ordering.party($1,'edit',NULL,NULL)",[token])

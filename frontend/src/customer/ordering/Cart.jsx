@@ -41,7 +41,7 @@ export default function Cart({
           {cart.stalls.map((s) => (
             <article key={s.stall_id}>
               <div className="row">
-                <h3>{s.stall_name}</h3><Wait stall={stalls.find(x=>x.stall_id===s.stall_id)}/>
+                <h3>{s.stall_name}</h3><Wait items={s.items} stall={stalls.find(x=>x.stall_id===s.stall_id)}/>
                 <strong>{price(s.subtotal_minor)}</strong>
               </div>
               <select
@@ -140,7 +140,7 @@ export default function Cart({
                       : 'Enter a mobile number with its country code.',
                   )
                 if (e.currentTarget.reportValidity())
-                  checkout({
+                  checkout({group_id:group?.group_id,
                     name,
                     phone,
                     payment_methods: Object.fromEntries(

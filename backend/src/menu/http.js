@@ -24,6 +24,7 @@ function itemFields(body, creating) {
       throw new RequestError(400, 'Invalid price_minor')
     }
   }
+  if('minutes' in body&&body.minutes!==null&&(!Number.isInteger(body.minutes)||body.minutes<1||body.minutes>240))throw new RequestError(400,'Use 1–240 minutes')
   if('translations' in body&&(!body.translations||Object.entries(body.translations).some(([lang,x])=>!['hi','gu'].includes(lang)||typeof x?.name!=='string'||typeof x.description!=='string'||x.name.length>160||x.description.length>1000)))throw new RequestError(400,'Invalid translations')
   if('extras' in body){
  const list=(a,max)=>Array.isArray(a)&&a.length<=max&&new Set(a.map(x=>x?.name)).size===a.length&&a.every(x=>typeof x?.name==='string'&&x.name.trim()&&x.name.length<=50)
@@ -40,7 +41,7 @@ export async function guestMenu(db, token, url) {
   const search = params.get('q')?.trim() || null
   if ([category,search].some(v => v?.includes('\0'))) throw new RequestError(400, 'Invalid filter')
   const { rows } = await db.query(`
-    SELECT a.*,l.translations,z.extras,d.minutes,preparations,ordering.diet(stall_id) AS diet FROM ordering.menu($1) a JOIN ordering.options($1) x ON x.id=a.item_id JOIN ordering.durations($1) d ON d.id=a.item_id JOIN ordering.addons($1) z ON z.id=a.item_id JOIN ordering.translations($1) l ON l.id=a.item_id
+    SELECT a.*,l.translations,z.extras,d.minutes,preparations,ordering.scoped_diet(stall_id,$1) AS diet FROM ordering.menu($1) a JOIN ordering.options($1) x ON x.id=a.item_id JOIN ordering.durations($1) d ON d.id=a.item_id JOIN ordering.addons($1) z ON z.id=a.item_id JOIN ordering.translations($1) l ON l.id=a.item_id
     WHERE ($2::uuid IS NULL OR stall_id=$2) AND ($3::text IS NULL OR category=$3)
       AND ($4::text IS NULL OR strpos(lower(item_name),lower($4))>0)
     ORDER BY stall_name,item_name,item_id`, [token,stall,category,search])
@@ -68,7 +69,7 @@ export async function ownerMenu(owner, req, res, path) {
     const config={minutes,capacity,delay,mode,week,until}
     const clock=x=>typeof x==='string'&&/^([01]\d|2[0-3]):[0-5]\d$/.test(x)
     if(!['Open','Busy','Closed'].includes(mode)||mode==='Busy'&&delay<1||
-      until!==null&&(typeof until!=='string'||!/^\d{4}-\d\d-\d\dT\d\d:\d\d$/.test(until)||!(Date.parse(until+'+05:30')>Date.now()))||
+      until!==null&&(typeof until!=='string'||!/^\d{4}-\d\d-\d\dT\d\d:\d\d$/.test(until)||!(Date.parse(until+'+05:30')>Date.now())||new Date(until+'Z').toISOString().slice(0,16)!==until)||
       !Array.isArray(week)||week.length>7||week.some(x=>!x||!Number.isInteger(x.day)||x.day<0||x.day>6||!clock(x.from)||!clock(x.to)||x.from===x.to))
       throw new RequestError(400,'Check hours and reopening time; busy requires extra minutes')
     if(!['minutes','capacity','delay'].every(k=>Number.isInteger(config[k])))throw new RequestError(400,'Invalid kitchen settings')

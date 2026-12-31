@@ -12,7 +12,7 @@ GRANT EXECUTE ON FUNCTION ordering.begin_visit(uuid,text,text), ordering.menu(uu
     ordering.choose_service(uuid,uuid,text), ordering.guest_service(uuid,uuid)
     TO :"guest_api";
 
-GRANT EXECUTE ON FUNCTION ordering.variant(uuid,uuid,integer,bigint,text,text),ordering.variants(uuid),ordering.options(uuid),ordering.diet(uuid) TO :"guest_api";
+GRANT EXECUTE ON FUNCTION ordering.variant(uuid,uuid,integer,bigint,text,text),ordering.variants(uuid),ordering.options(uuid),ordering.scoped_diet(uuid,uuid) TO :"guest_api";
 GRANT EXECUTE ON FUNCTION ordering.waits(uuid),ordering.durations(uuid) TO :"guest_api";
 GRANT EXECUTE ON FUNCTION ordering.display_token(uuid,uuid) TO :"guest_api";
 GRANT EXECUTE ON FUNCTION ordering.hours(uuid) TO :"guest_api";
@@ -22,3 +22,5 @@ GRANT EXECUTE ON FUNCTION ordering.translations(uuid) TO :"guest_api";
 GRANT EXECUTE ON FUNCTION ordering.revision(uuid) TO :"guest_api";
 GRANT EXECUTE ON FUNCTION ordering.party(uuid,text,text,uuid) TO :"guest_api";
 GRANT EXECUTE ON FUNCTION ordering.submitted(uuid,uuid) TO :"guest_api";
+REVOKE EXECUTE ON FUNCTION ordering.diet(uuid) FROM :"guest_api";
+GRANT EXECUTE ON FUNCTION ordering.ticket_wait(uuid) TO :"guest_api";

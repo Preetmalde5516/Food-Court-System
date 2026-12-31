@@ -6,7 +6,12 @@ export default function Customize({item:i,change,busy,edit=false}){
  const groups=i.extras||[]
  const price=BigInt(i.base_minor??i.price_minor)+BigInt(i.preparations[p]||0)+picks.reduce((s,x)=>s+BigInt(x.price),0n)
  const valid=groups.every(g=>{const n=picks.filter(x=>x.group===g.name).length;return n>=g.min&&n<=g.max})
- return <><button disabled={busy} onClick={()=>ref.current.showModal()}>{t(edit?'Edit':'Customise')}</button>
+ return <><button disabled={busy} onClick={()=>{
+ setP(i.preparations[i.preparation]!=null?i.preparation:Object.keys(i.preparations)[0]||'')
+ set((i.selections||[]).filter(x=>groups.some(g=>g.name===x.group&&g.options.some(o=>o.name===x.name&&o.available&&o.price===x.price))))
+ count(i.quantity||1)
+ ref.current.querySelector('[name=note]').value=i.note||''
+ ref.current.showModal()}}>{t(edit?'Edit':'Customise')}</button>
  <dialog ref={ref} style={{width:'min(94vw,420px)',borderRadius:18,border:'1px solid',color:'inherit',maxHeight:'88dvh'}}>
  <form onSubmit={e=>{e.preventDefault();change({...i,preparation:p,selections:picks,note:new FormData(e.target).get('note'),current_minor:String(price)},qty);ref.current.close()}}>
  <h2> {t("Customise")} {i.item_name}</h2>
