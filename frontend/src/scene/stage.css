@@ -1,0 +1,115 @@
+.world,
+.backdrop {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+}
+.world {
+  transition: filter 1s;
+  cursor: pointer;
+  background: #100d15;
+}
+.backdrop {
+  display: flex;
+  transition: transform 0.8s;
+}
+.backdrop > div {
+  flex: 1;
+  background-size: 300% 100%;
+}
+.shot1 {
+  transform: scale(1.45);
+}
+.shot2 {
+  transform: scale(1.14) translateY(-5%);
+}
+.shot3 {
+  filter: brightness(0.55);
+}
+.mood0 {
+  filter: brightness(1.24) saturate(0.72) sepia(0.21);
+}
+.mood1 {
+  filter: brightness(1.16) saturate(1.04);
+}
+.mood2 {
+  filter: sepia(0.36) saturate(1.45) brightness(1.06);
+}
+.world:after {
+  content: '';
+  pointer-events: none;
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(
+    #09091061,
+    transparent 22%,
+    transparent 60%,
+    #0c0c13a8 96%,
+    #0d0d13
+  );
+}
+.mood0:after,
+.mood1:after,
+.mood2:after {
+  background: linear-gradient(#adddff77, transparent 60%, #080811bb);
+}
+.mood2:after {
+  background: linear-gradient(#ff9e3866, transparent 60%, #080811bb);
+}
+.accelerated:has(canvas) .backdrop {
+  filter: blur(30px) brightness(0.42);
+  transform: scale(1.15);
+}
+.lite .shot3 {
+  transform: perspective(850px) rotateX(22deg) scale(0.82);
+}
+.radar {
+  top: 58%;
+}
+.air {
+  display: flex;
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  z-index: 1;
+}
+.air > div {
+  flex: 1;
+  position: relative;
+}
+.air i {
+  position: absolute;
+  top: 58%;
+  left: 52%;
+  width: 12px;
+  height: 23px;
+  border-radius: 50%;
+  background: #ffebcb;
+  filter: blur(6px);
+  animation: steam 3.1s linear infinite;
+  opacity: 0;
+}
+.air i:nth-child(2) {
+  animation-delay: -2s;
+  left: 49%;
+}
+.air i:nth-child(3) {
+  animation-delay: -1s;
+  left: 54%;
+}
+@keyframes steam {
+  0% {
+    transform: translateY(0) scale(0.5);
+  }
+  25% {
+    opacity: 0.28;
+  }
+  65% {
+    transform: translate(6px, -32px) scale(1.3);
+    opacity: 0.14;
+  }
+  100% {
+    transform: translate(-6px, -55px) scale(1.9);
+    opacity: 0;
+  }
+}

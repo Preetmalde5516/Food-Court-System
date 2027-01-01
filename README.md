@@ -1,5 +1,16 @@
 # Food-Court-System
 
+## BiteScene kiosk preview
+
+Run `npm ci` and `npm run dev` from [frontend](./frontend), then open `/kiosk` on the Vite server. The standalone root opens the same experience. The database-backed demo, QR and invitation URLs, `/customer`, `/owner` and `/admin` still use the connected app.
+
+- **1–4**: overview, stall close-up, table fly-through and pickup radar. **Space** pauses/resumes motion. **E** toggles Builder. **Esc** closes a drawer.
+- Builder saves valid edits in this browser. Use Save JSON and Load JSON to transfer layouts. Publish Kiosk View previews the diner controls locally; it does not deploy changes. Each three-stall row forms a zone on desktop; phones show one counter at a time.
+- Six example stalls use local prices in rupees. Orders are simulated in this tab, with a five-second queue and one second per prep minute. They do not charge a payment method or reach an actual kitchen.
+- Reduced-motion, low-core-count and non-WebGL devices use the illustrated fallback. Ambience starts muted.
+
+Run `npm run typecheck`, `npm run build` and `npm run test:kiosk` from [frontend](./frontend). The kiosk test needs Playwright Chromium or a compatible `CHROMIUM_PATH`, but no database.
+
 React customer, stall owner and court administration UIs, Node.js APIs and PostgreSQL. An owner identity provider, live payment gateway and messaging provider are not connected yet.
 
 ## Part 1: customer experience

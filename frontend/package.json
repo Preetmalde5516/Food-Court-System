@@ -4,6 +4,8 @@
   "type": "module",
   "scripts": {
     "dev": "vite",
+    "typecheck": "tsc --noEmit",
+    "test:kiosk": "node --test scripts/kiosk.test.js",
     "build": "vite build",
     "demo": "node scripts/demo.js",
     "test": "node scripts/test.js"
@@ -11,9 +13,19 @@
   "dependencies": {
     "@fontsource-variable/dm-sans": "^6.0.1",
     "@fontsource-variable/fraunces": "^6.0.2",
+    "@react-three/drei": "^10.7.9",
+    "@react-three/fiber": "^9.8.2",
+    "@tailwindcss/vite": "^4.3.5",
+    "@types/react": "^19.3.4",
+    "@types/react-dom": "^19.3.0",
+    "@types/three": "^0.188.0",
+    "framer-motion": "^15.1.0",
     "lucide-react": "^1.97.0",
     "react": "^19.3.1",
-    "react-dom": "^19.3.1"
+    "react-dom": "^19.3.1",
+    "tailwindcss": "^4.3.5",
+    "three": "^0.188.0",
+    "typescript": "^7.1.2"
   },
   "devDependencies": {
     "playwright": "^1.66.1",
